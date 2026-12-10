@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { percent, STATUSES, type Rollup, type Status } from '../../shared/model.ts';
 import { cancelTitle, commitTitle, addChildTo } from '../lib/project.ts';
-import { STATUS_LABEL } from '../lib/view.ts';
+import { NEXT_LABEL, STATUS_LABEL } from '../lib/view.ts';
 import { formatEffort } from '../lib/dates.ts';
 
 const PATHS: Record<string, ReactNode> = {
@@ -55,7 +55,7 @@ export function Ring({ size, stroke, value, status, children }: {
 
 /**
  * The small mark in front of every item. Tasks show their status (and act as
- * a done toggle when `onToggle` is given); branches show a progress ring.
+ * the status stepper when `onToggle` is given); branches show a progress ring.
  */
 export function Mark({ r, size = 18, onToggle }: { r: Rollup; size?: number; onToggle?: () => void }) {
   const label = r.leaf ? STATUS_LABEL[r.status] : `${percent(r)}% complete`;
@@ -70,8 +70,8 @@ export function Mark({ r, size = 18, onToggle }: { r: Rollup; size?: number; onT
   );
   if (!onToggle || !r.leaf) return <span className="mark-wrap" title={label} role="img" aria-label={label}>{inner}</span>;
   return (
-    <button type="button" className="mark-wrap mark-button" title={r.status === 'done' ? 'Reopen' : 'Mark done'}
-      aria-label={`${label}. ${r.status === 'done' ? 'Reopen' : 'Mark done'}`}
+    <button type="button" className="mark-wrap mark-button" title={`${label}. Click to ${NEXT_LABEL[r.status].toLowerCase()}`}
+      aria-label={`${label}. ${NEXT_LABEL[r.status]}`}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => { e.stopPropagation(); onToggle(); }}>
       {inner}

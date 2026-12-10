@@ -28,7 +28,7 @@ There is one rule, implemented once in `shared/model.ts` and used by the browser
 
 ## Keyboard (Map and Outline)
 
-`Tab` add inside · `Enter` add below · `F2` or double-click rename · `Space` done / fold · `1`–`4` to do, in progress, blocked, done · `⌘/Ctrl Enter` zoom into item · `Esc` up a level · `⌥ ↑/↓` reorder · `⌫` delete · `⌘/Ctrl Z` undo · `⇧⌘Z` redo
+Click a task's circle to step it through to do → in progress → done. `Tab` add inside · `Enter` add below · `F2` or double-click rename · `Space` done / fold · `1`–`4` to do, in progress, blocked, done · `⌘/Ctrl Enter` zoom into item · `Esc` up a level · `⌥ ↑/↓` reorder · `⌫` delete · `⌘/Ctrl Z` undo · `⇧⌘Z` redo
 
 ## Run it locally
 
@@ -47,7 +47,7 @@ One-time setup:
 
 ```bash
 npx wrangler login
-npx wrangler d1 create project-mindmap      # copy the database_id it prints into wrangler.jsonc
+npx wrangler d1 create project-mindmap      # only for a new account: put the database_id it prints into wrangler.jsonc
 npm run db:migrate                          # apply migrations to the remote database
 npx wrangler secret put AUTH_TOKEN          # the access key you will type to unlock the app
 ```

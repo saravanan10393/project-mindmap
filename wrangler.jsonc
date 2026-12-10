@@ -11,8 +11,7 @@
     {
       "binding": "DB",
       "database_name": "project-mindmap",
-      // Replace with the id printed by `npx wrangler d1 create project-mindmap`.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "243ccc56-29b5-487d-aec6-f5d65a6b531f",
       "migrations_dir": "migrations"
     }
   ],

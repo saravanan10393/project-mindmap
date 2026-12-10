@@ -3,7 +3,7 @@ import { isInSubtree, moveNode, percent, type ProjectDoc, type Rollup } from '..
 import { displayTitle, Icon, Mark, TitleInput } from '../components/bits.tsx';
 import { measureText, resetMeasurements } from '../lib/measure.ts';
 import { addChildTo, edit, focusOn, select, startRename } from '../lib/project.ts';
-import { toggleCollapsed, toggleDone, useView } from '../lib/view.ts';
+import { toggleCollapsed, cycleStatus, useView } from '../lib/view.ts';
 
 const FONT = '500 14px "Geist Variable", system-ui, sans-serif';
 const ROOT_FONT = '600 21px "Fraunces Variable", Georgia, serif';
@@ -290,7 +290,7 @@ export function MapView() {
               style={{ left: p.x, top: p.y, width: p.w, height: p.h }}
               onPointerDown={(e) => onNodeDown(e, p.id)}
               onDoubleClick={() => startRename(p.id)}>
-              <Mark r={r} size={isRoot ? 32 : 18} onToggle={() => toggleDone(p.id)} />
+              <Mark r={r} size={isRoot ? 32 : 18} onToggle={() => { select(p.id); cycleStatus(p.id); }} />
               {isEditing
                 ? <TitleInput id={p.id} initial={n.title} className="map-title" />
                 : <span className="map-title" title={n.title}>{displayTitle(n.title)}</span>}
@@ -355,6 +355,7 @@ export function MapView() {
           <div><dt><kbd>Tab</kbd></dt><dd>Add inside</dd></div>
           <div><dt><kbd>Enter</kbd></dt><dd>Add below</dd></div>
           <div><dt><kbd>F2</kbd></dt><dd>Rename (or double-click)</dd></div>
+          <div><dt>Click the circle</dt><dd>Start, then done</dd></div>
           <div><dt><kbd>Space</kbd></dt><dd>Done / fold</dd></div>
           <div><dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd>To do, in progress, blocked, done</dd></div>
           <div><dt><kbd>⌘ Enter</kbd></dt><dd>Zoom into item</dd></div>

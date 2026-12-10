@@ -106,7 +106,8 @@ textarea { resize: vertical; line-height: 1.45; }
 .ring-track { stroke: var(--track, color-mix(in srgb, var(--ink) 13%, transparent)); }
 .ring-arc { stroke: var(--s); }
 .mark-wrap { display: inline-grid; place-items: center; flex: none; border: 0; background: none; padding: 0; border-radius: 50%; }
-.mark-button:hover .mark-leaf.s-todo { border-color: var(--done); }
+.mark-button:hover .mark-leaf.s-todo { border-color: var(--doing); }
+.mark-button:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 12%, transparent); }
 .mark { display: grid; place-items: center; border-radius: 50%; }
 .mark-leaf.s-todo { border: 2px solid var(--todo); }
 .mark-leaf.s-done { background: var(--done); color: #fff; }

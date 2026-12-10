@@ -46,6 +46,15 @@ const STATUS_KEYS: Record<string, Status> = { '1': 'todo', '2': 'doing', '3': 'b
 
 export const toggleDone = (id: string) =>
   edit((d, now) => setStatus(d, id, d.nodes[id]?.status === 'done' ? 'todo' : 'done', now));
+const NEXT_STATUS: Record<Status, Status> = { todo: 'doing', doing: 'done', done: 'todo', blocked: 'doing' };
+/** What a click on a task's mark does next. */
+export const NEXT_LABEL: Record<Status, string> = { todo: 'Start', doing: 'Mark done', done: 'Reopen', blocked: 'Unblock' };
+/** Steps a task through to do → in progress → done → to do. A blocked task resumes. */
+export const cycleStatus = (id: string) =>
+  edit((d, now) => {
+    const n = d.nodes[id];
+    return n ? setStatus(d, id, NEXT_STATUS[n.status], now) : d;
+  });
 export const toggleCollapsed = (id: string) =>
   edit((d) => updateNode(d, id, { collapsed: !d.nodes[id]?.collapsed }));
 

@@ -92,7 +92,12 @@ export function ProjectView({ route }: { route: Extract<Route, { name: 'project'
         e.preventDefault();
         return k === 'y' || e.shiftKey ? redo() : undo();
       }
-      if (typing || t.closest?.('button, a, summary')) return;
+      if (typing) return;
+      // A focused control keeps the keys that operate it. Controls inside the view
+      // (a node's mark, a fold toggle) give up everything else, so 1–4, arrows and
+      // Delete still act on the selected item right after clicking one of them.
+      const control = t.closest?.('button, a, summary');
+      if (control && (!control.closest('.stage') || e.key === 'Enter' || e.key === ' ' || e.key === 'Tab')) return;
       if (!c.selectedId) {
         if (e.key.startsWith('Arrow') && !mod && !e.altKey) {
           e.preventDefault();

@@ -4,7 +4,7 @@ import { displayTitle, Icon, Mark } from '../components/bits.tsx';
 import { addDays, daysBetween, formatDate, monthLabel } from '../lib/dates.ts';
 import { select } from '../lib/project.ts';
 import { rowsUnder, useSize } from '../lib/tree.ts';
-import { toggleCollapsed, toggleDone, useView } from '../lib/view.ts';
+import { toggleCollapsed, cycleStatus, useView } from '../lib/view.ts';
 
 
 export function TimelineView() {
@@ -93,7 +93,7 @@ export function TimelineView() {
                         <Icon name="chevron" size={12} />
                       </button>
                     )}
-                    <Mark r={r} size={16} onToggle={() => toggleDone(id)} />
+                    <Mark r={r} size={16} onToggle={() => { select(id); cycleStatus(id); }} />
                     <span className="tl-title">{displayTitle(n.title)}</span>
                   </div>
                   <div className="tl-track">

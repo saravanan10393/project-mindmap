@@ -4,7 +4,7 @@ import { displayTitle, Icon, Mark, TitleInput } from '../components/bits.tsx';
 import { formatDate, formatEffort } from '../lib/dates.ts';
 import { addChildTo, select, startRename } from '../lib/project.ts';
 import { rowsUnder } from '../lib/tree.ts';
-import { STATUS_LABEL, toggleCollapsed, toggleDone, useView } from '../lib/view.ts';
+import { STATUS_LABEL, toggleCollapsed, cycleStatus, useView } from '../lib/view.ts';
 
 export function OutlineView() {
   const ctx = useView();
@@ -57,7 +57,7 @@ export function OutlineView() {
                     <Icon name="chevron" size={12} />
                   </button>
                 )}
-                <Mark r={r} onToggle={() => toggleDone(id)} />
+                <Mark r={r} onToggle={() => { select(id); cycleStatus(id); }} />
                 {editing?.id === id
                   ? <TitleInput id={id} initial={n.title} />
                   : <span className={`outline-title ${depth === 0 ? 'is-focus' : ''}`}>{displayTitle(n.title)}</span>}
