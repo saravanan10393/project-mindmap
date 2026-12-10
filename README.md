@@ -1,6 +1,6 @@
 # Mindmap
 
-Project management where the mind map is the project. Break work into branches and tasks; every branch shows how far along it is, worked out from the tasks inside it. Zoom into any branch and all seven views, and the progress header, re-centre on it.
+Project management where the mind map is the project. Break work into branches and tasks; every branch shows how far along it is, worked out from the tasks inside it. Zoom into any branch and all five views, and the progress header, re-centre on it.
 
 ## Views
 
@@ -9,8 +9,6 @@ Project management where the mind map is the project. Break work into branches a
 | Map | What is the shape of the work? Edit here: keyboard-first, drag to re-parent. |
 | Outline | The same tree as a table, with status, progress, effort and due dates. |
 | Board | Which tasks are to do, in progress, blocked, done? Drag between columns. |
-| Sunburst | Where is the effort, level by level, and how much of each part is done? |
-| Treemap | Which tasks are biggest, and what state are they in? |
 | Timeline | When does it all happen? Branch bars span the dates inside them. |
 | Trends | Burn-up chart, projected finish at the recent pace, overdue and blocked items. |
 
@@ -74,7 +72,7 @@ shared/     document model, rollups, validation (used by client and Worker) + te
 worker/     Cloudflare Worker API (Hono) over D1
 migrations/ D1 schema
 src/lib/    sync engine, store, routing, trend maths
-src/views/  the seven views
+src/views/  the five views
 ```
 
 Limits: 5,000 items and 1.5 MB per project.

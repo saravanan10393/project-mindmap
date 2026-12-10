@@ -10,19 +10,17 @@ import { derive, handleNodeKey, ViewContext, type ViewCtx } from '../lib/view.ts
 import { BoardView } from '../views/BoardView.tsx';
 import { MapView } from '../views/MapView.tsx';
 import { OutlineView } from '../views/OutlineView.tsx';
-import { SunburstView } from '../views/SunburstView.tsx';
 import { TimelineView } from '../views/TimelineView.tsx';
-import { TreemapView } from '../views/TreemapView.tsx';
 import { TrendsView } from '../views/TrendsView.tsx';
 import { displayTitle, Icon, Ring, StatusBar, StatusLegend } from './bits.tsx';
 import { Inspector } from './Inspector.tsx';
 import { Modal } from './Overlays.tsx';
 
 const VIEW_LABEL: Record<ViewName, string> = {
-  map: 'Map', outline: 'Outline', board: 'Board', sunburst: 'Sunburst', treemap: 'Treemap', timeline: 'Timeline', trends: 'Trends',
+  map: 'Map', outline: 'Outline', board: 'Board', timeline: 'Timeline', trends: 'Trends',
 };
 const VIEW: Record<ViewName, () => React.ReactNode> = {
-  map: MapView, outline: OutlineView, board: BoardView, sunburst: SunburstView, treemap: TreemapView, timeline: TimelineView, trends: TrendsView,
+  map: MapView, outline: OutlineView, board: BoardView, timeline: TimelineView, trends: TrendsView,
 };
 
 function useToday() {

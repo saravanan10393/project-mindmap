@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export const VIEWS = ['map', 'outline', 'board', 'sunburst', 'treemap', 'timeline', 'trends'] as const;
+export const VIEWS = ['map', 'outline', 'board', 'timeline', 'trends'] as const;
 export type ViewName = (typeof VIEWS)[number];
 
 export type Route = { name: 'home' } | { name: 'project'; id: string; view: ViewName; focus: string | null };
