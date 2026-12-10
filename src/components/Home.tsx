@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { createDoc, newId, percent, validateDoc, type ProjectDoc } from '../../shared/model.ts';
 import { sampleDoc } from '../../shared/sample.ts';
-import { api, type ProjectListItem } from '../lib/api.ts';
+import { api, signOut, useAuth, type ProjectListItem } from '../lib/api.ts';
 import { formatDate, localDate, timeAgo } from '../lib/dates.ts';
 import { dropCache } from '../lib/project.ts';
 import { navigate, projectUrl } from '../lib/router.ts';
@@ -13,6 +13,7 @@ export function Home() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const theme = useUi((s) => s.theme);
+  const user = useAuth((s) => s.user);
   const file = useRef<HTMLInputElement>(null);
   const today = localDate();
 
@@ -77,9 +78,13 @@ export function Home() {
     <main className="home">
       <header className="home-top">
         <span className="wordmark">Mindmap</span>
-        <button type="button" className="btn btn-quiet btn-icon" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'}>
-          <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
-        </button>
+        <span className="home-account">
+          {user && <span className="muted" title={user.email}>{user.name}</span>}
+          {user && <button type="button" className="btn btn-quiet" onClick={() => void signOut()}>Sign out</button>}
+          <button type="button" className="btn btn-quiet btn-icon" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'}>
+            <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
+          </button>
+        </span>
       </header>
 
       <section className="home-start">

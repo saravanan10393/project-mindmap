@@ -1,35 +1,119 @@
 import { Hono } from 'hono';
 import { isValidId, LIMITS, summarize, validateDoc } from '../shared/model.ts';
+import {
+  checkIdClaims, cookie, createSession, decodeJwtPayload, randomToken, readCookie, readSession, safeNext, sign, unsign,
+  SESSION_TTL_S, type User,
+} from './auth.ts';
 
-type Bindings = Env & { AUTH_TOKEN?: string };
-const app = new Hono<{ Bindings: Bindings }>().basePath('/api');
+type Bindings = Env & { GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string; SESSION_SECRET?: string };
+const app = new Hono<{ Bindings: Bindings; Variables: { user: User } }>().basePath('/api');
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+const DEV_USER: User = { email: 'dev@localhost', name: 'Local developer' };
+const SESSION_COOKIE = '__Host-pm_session';
+const OAUTH_COOKIE = '__Host-pm_oauth';
 
-async function sameSecret(a: string, b: string): Promise<boolean> {
-  const enc = new TextEncoder();
-  const [da, db] = await Promise.all([
-    crypto.subtle.digest('SHA-256', enc.encode(a)),
-    crypto.subtle.digest('SHA-256', enc.encode(b)),
-  ]);
-  return crypto.subtle.timingSafeEqual(da, db);
+interface Google { clientId: string; clientSecret: string; sessionSecret: string }
+function google(env: Bindings): Google | null {
+  const { GOOGLE_CLIENT_ID: clientId, GOOGLE_CLIENT_SECRET: clientSecret, SESSION_SECRET: sessionSecret } = env;
+  return clientId && clientSecret && sessionSecret ? { clientId, clientSecret, sessionSecret } : null;
 }
+const isLocal = (url: string) => LOCAL_HOSTS.has(new URL(url).hostname);
+const NOT_CONFIGURED = 'Sign-in is not set up for this deployment yet. Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and SESSION_SECRET with `wrangler secret put`.';
+const nowS = () => Math.floor(Date.now() / 1000);
 
 app.use('*', async (c, next) => {
   c.header('Cache-Control', 'no-store');
-  const expected = c.env.AUTH_TOKEN;
-  if (!expected) {
-    // No key configured: open on a developer's machine, closed everywhere else.
-    if (LOCAL_HOSTS.has(new URL(c.req.url).hostname)) return next();
-    return c.json({ error: 'This deployment has no access key yet. Set one with `wrangler secret put AUTH_TOKEN`.' }, 503);
+  // The session is a cookie, so refuse writes that did not come from our own pages.
+  if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
+    const origin = c.req.header('Origin');
+    if (origin && origin !== new URL(c.req.url).origin) return c.json({ error: 'Cross-site request refused' }, 403);
   }
-  const header = c.req.header('Authorization') ?? '';
-  const given = header.startsWith('Bearer ') ? header.slice(7) : '';
-  if (!given || !(await sameSecret(given, expected))) return c.json({ error: 'Access key required' }, 401);
   return next();
 });
 
-app.get('/session', (c) => c.json({ ok: true }));
+// ------------------------------------------------------------- sign-in
+
+app.get('/auth/login', async (c) => {
+  const next = safeNext(c.req.query('next'));
+  const g = google(c.env);
+  if (!g) return isLocal(c.req.url) ? c.redirect(next) : c.json({ error: NOT_CONFIGURED }, 503);
+  const state = randomToken();
+  const nonce = randomToken();
+  c.header('Set-Cookie', cookie(OAUTH_COOKIE, await sign(g.sessionSecret, { state, nonce, next }), 600));
+  const q = new URLSearchParams({
+    client_id: g.clientId,
+    redirect_uri: `${new URL(c.req.url).origin}/api/auth/callback`,
+    response_type: 'code',
+    scope: 'openid email profile',
+    state,
+    nonce,
+    hd: c.env.ALLOWED_DOMAIN, // a hint for Google's account chooser; the real check is in the callback
+    prompt: 'select_account',
+  });
+  return c.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${q}`);
+});
+
+app.get('/auth/callback', async (c) => {
+  const g = google(c.env);
+  if (!g) return c.json({ error: NOT_CONFIGURED }, 503);
+  const fail = (reason: string) => {
+    c.header('Set-Cookie', cookie(OAUTH_COOKIE, '', 0));
+    return c.redirect(`/?auth_error=${reason}`);
+  };
+  const pending = await unsign<{ state: string; nonce: string; next: string }>(
+    g.sessionSecret, readCookie(c.req.header('Cookie'), OAUTH_COOKIE));
+  const code = c.req.query('code');
+  if (c.req.query('error')) return fail('cancelled');
+  if (!pending || !code || c.req.query('state') !== pending.state) return fail('invalid');
+
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      code,
+      client_id: g.clientId,
+      client_secret: g.clientSecret,
+      redirect_uri: `${new URL(c.req.url).origin}/api/auth/callback`,
+      grant_type: 'authorization_code',
+    }),
+  });
+  if (!res.ok) {
+    console.error('Google token exchange failed', res.status, await res.text());
+    return fail('invalid');
+  }
+  const claims = decodeJwtPayload(((await res.json()) as { id_token?: unknown }).id_token);
+  const checked = claims
+    ? checkIdClaims(claims, { clientId: g.clientId, nonce: pending.nonce, domain: c.env.ALLOWED_DOMAIN, nowS: nowS() })
+    : ({ ok: false, reason: 'invalid' } as const);
+  if (!checked.ok) return fail(checked.reason);
+
+  c.header('Set-Cookie', cookie(OAUTH_COOKIE, '', 0));
+  c.header('Set-Cookie', cookie(SESSION_COOKIE, await createSession(g.sessionSecret, checked.user, nowS()), SESSION_TTL_S), { append: true });
+  return c.redirect(safeNext(pending.next));
+});
+
+app.post('/auth/logout', (c) => {
+  c.header('Set-Cookie', cookie(SESSION_COOKIE, '', 0));
+  return c.json({ ok: true });
+});
+
+// Everything below needs a signed-in person.
+app.use('*', async (c, next) => {
+  const g = google(c.env);
+  if (!g) {
+    // No sign-in configured: open on a developer's machine, closed everywhere else.
+    if (!isLocal(c.req.url)) return c.json({ error: NOT_CONFIGURED }, 503);
+    c.set('user', DEV_USER);
+    return next();
+  }
+  const user = await readSession(g.sessionSecret, readCookie(c.req.header('Cookie'), SESSION_COOKIE), nowS());
+  if (!user) return c.json({ error: 'Sign in to continue', domain: c.env.ALLOWED_DOMAIN }, 401);
+  c.set('user', user);
+  return next();
+});
+
+app.get('/session', (c) => c.json({ user: c.var.user, domain: c.env.ALLOWED_DOMAIN }));
 
 interface Row {
   id: string;
@@ -43,8 +127,8 @@ interface Row {
 
 app.get('/projects', async (c) => {
   const { results } = await c.env.DB.prepare(
-    'SELECT id, name, summary, version, created_at, updated_at FROM projects ORDER BY updated_at DESC',
-  ).all<Omit<Row, 'doc'>>();
+    'SELECT id, name, summary, version, created_at, updated_at FROM projects WHERE owner = ? ORDER BY updated_at DESC',
+  ).bind(c.var.user.email).all<Omit<Row, 'doc'>>();
   return c.json({
     projects: results.map((r) => ({
       id: r.id,
@@ -66,7 +150,8 @@ const current = (r: Pick<Row, 'doc' | 'version' | 'updated_at'>) => ({
 app.get('/projects/:id', async (c) => {
   const id = c.req.param('id');
   if (!isValidId(id)) return c.json({ error: 'Project not found' }, 404);
-  const row = await c.env.DB.prepare('SELECT doc, version, updated_at FROM projects WHERE id = ?').bind(id).first<Row>();
+  const row = await c.env.DB.prepare('SELECT doc, version, updated_at FROM projects WHERE id = ? AND owner = ?')
+    .bind(id, c.var.user.email).first<Row>();
   return row ? c.json(current(row)) : c.json({ error: 'Project not found' }, 404);
 });
 
@@ -98,19 +183,21 @@ app.put('/projects/:id', async (c) => {
   const summary = JSON.stringify(summarize(doc));
   const now = Date.now();
   const base = baseVersion as number;
+  const owner = c.var.user.email;
 
   const result =
     base === 0
       ? await c.env.DB.prepare(
-          'INSERT INTO projects (id, name, doc, summary, version, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?) ON CONFLICT (id) DO NOTHING',
-        ).bind(id, name, json, summary, now, now).run()
+          'INSERT INTO projects (id, owner, name, doc, summary, version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?) ON CONFLICT (id) DO NOTHING',
+        ).bind(id, owner, name, json, summary, now, now).run()
       : await c.env.DB.prepare(
-          'UPDATE projects SET name = ?, doc = ?, summary = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?',
-        ).bind(name, json, summary, now, id, base).run();
+          'UPDATE projects SET name = ?, doc = ?, summary = ?, version = version + 1, updated_at = ? WHERE id = ? AND owner = ? AND version = ?',
+        ).bind(name, json, summary, now, id, owner, base).run();
 
   if (result.meta.changes === 1) return c.json({ version: base + 1, updatedAt: now });
 
-  const row = await c.env.DB.prepare('SELECT doc, version, updated_at FROM projects WHERE id = ?').bind(id).first<Row>();
+  const row = await c.env.DB.prepare('SELECT doc, version, updated_at FROM projects WHERE id = ? AND owner = ?')
+    .bind(id, owner).first<Row>();
   if (!row) return c.json({ error: 'This project was deleted' }, 404);
   return c.json({ error: 'A newer version of this project exists', ...current(row) }, 409);
 });
@@ -118,7 +205,7 @@ app.put('/projects/:id', async (c) => {
 app.delete('/projects/:id', async (c) => {
   const id = c.req.param('id');
   if (!isValidId(id)) return c.json({ error: 'Project not found' }, 404);
-  await c.env.DB.prepare('DELETE FROM projects WHERE id = ?').bind(id).run();
+  await c.env.DB.prepare('DELETE FROM projects WHERE id = ? AND owner = ?').bind(id, c.var.user.email).run();
   return c.json({ ok: true });
 });
 

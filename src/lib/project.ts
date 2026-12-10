@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import {
   addChild, moveNode, newId, removeNode, subtreeIds, updateNode, validateDoc, type ProjectDoc,
 } from '../../shared/model.ts';
-import { api, ApiError, useAuth, type Stored } from './api.ts';
+import { api, ApiError, type Stored } from './api.ts';
 import { navigate, projectUrl, useRoute } from './router.ts';
 import { toast } from './ui.ts';
 
@@ -304,9 +304,6 @@ window.addEventListener('pagehide', () => sync?.flushCache());
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') sync?.flushCache();
   else if (sync?.state === 'offline') reconnect();
-});
-useAuth.subscribe((a, prev) => {
-  if (prev.locked && !a.locked) reconnect();
 });
 
 export function resolveConflict(choice: 'mine' | 'theirs') {

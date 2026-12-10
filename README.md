@@ -37,17 +37,31 @@ npm run dev                # http://localhost:5173
 npm test                   # domain and trend tests
 ```
 
-Local development runs the real Worker and a local D1 database through the Cloudflare Vite plugin. No access key is needed on localhost.
+Local development runs the real Worker and a local D1 database through the Cloudflare Vite plugin.
+
+## Sign-in
+
+People sign in with Google, and only accounts managed by one Google Workspace domain are let in (`ALLOWED_DOMAIN` in `wrangler.jsonc`, currently `kissflow.com`). Each person sees only the projects they created.
+
+The Worker runs the standard OAuth code flow itself: `/api/auth/login` sends the browser to Google, `/api/auth/callback` exchanges the code, checks the account's domain, and sets a signed, HTTP-only session cookie that lasts seven days. Nothing from Google is loaded into the page.
+
+On localhost, with no Google credentials configured, you are signed in as a local developer so `npm run dev` needs no setup.
 
 ## Deploy to Cloudflare
 
 One-time setup:
 
+1. In the [Google Cloud console](https://console.cloud.google.com/apis/credentials), create an OAuth client of type **Web application** with this authorised redirect URI:
+   `https://<your-worker-host>/api/auth/callback`
+   Set the consent screen's user type to **Internal** so only your organisation can use it.
+2. Store the credentials and a session-signing secret on the Worker:
+
 ```bash
 npx wrangler login
-npx wrangler d1 create project-mindmap      # only for a new account: put the database_id it prints into wrangler.jsonc
+npx wrangler secret put GOOGLE_CLIENT_ID
+npx wrangler secret put GOOGLE_CLIENT_SECRET
+openssl rand -base64 48 | npx wrangler secret put SESSION_SECRET
 npm run db:migrate                          # apply migrations to the remote database
-npx wrangler secret put AUTH_TOKEN          # the access key you will type to unlock the app
 ```
 
 Then, for every release:
@@ -56,7 +70,9 @@ Then, for every release:
 npm run deploy
 ```
 
-Until `AUTH_TOKEN` is set, a deployed API refuses every request, so the app is never open to the internet by accident. Choose a long random value (for example `openssl rand -base64 32`). For single sign-on instead of a shared key, put the Worker behind Cloudflare Access.
+Until all three secrets are set, a deployed API refuses every request, so the app is never open to the internet by accident. Changing `SESSION_SECRET` signs everyone out.
+
+For a new Cloudflare account, first run `npx wrangler d1 create project-mindmap` and put the `database_id` it prints into `wrangler.jsonc`.
 
 ## How saving works
 
@@ -69,7 +85,7 @@ Until `AUTH_TOKEN` is set, a deployed API refuses every request, so the app is n
 
 ```
 shared/     document model, rollups, validation (used by client and Worker) + tests
-worker/     Cloudflare Worker API (Hono) over D1
+worker/     Cloudflare Worker: Google sign-in and the project API (Hono) over D1
 migrations/ D1 schema
 src/lib/    sync engine, store, routing, trend maths
 src/views/  the five views

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useAuth } from '../lib/api.ts';
+import { useEffect, useRef } from 'react';
+import { loadSession, signInUrl, useAuth } from '../lib/api.ts';
 import { dismissToast, useUi } from '../lib/ui.ts';
 
 export function Toasts() {
@@ -51,27 +51,36 @@ export function ConfirmHost() {
   );
 }
 
-export function Unlock() {
-  const { unlock, rejected } = useAuth();
-  const [busy, setBusy] = useState(false);
-  const submit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const key = new FormData(e.currentTarget).get('key');
-    if (typeof key !== 'string' || !key) return;
-    setBusy(true);
-    await unlock(key);
-    setBusy(false);
-  };
+const SIGN_IN_ERRORS: Record<string, (domain: string) => string> = {
+  domain: (d) => `That Google account is not a ${d || 'work'} account. Choose your ${d || 'work'} account and try again.`,
+  unverified: () => 'That Google account has no verified email address, so it cannot be used here.',
+  cancelled: () => 'Sign-in was cancelled.',
+  invalid: () => 'Sign-in did not complete. Try again.',
+};
+
+export function SignIn() {
+  const domain = useAuth((s) => s.domain);
+  const code = new URLSearchParams(window.location.search).get('auth_error');
+  const error = code ? (SIGN_IN_ERRORS[code] ?? SIGN_IN_ERRORS.invalid!)(domain) : '';
   return (
     <main className="unlock">
-      <form onSubmit={submit}>
+      <div className="signin">
         <h1>Mindmap</h1>
-        <p>This workspace is private. Enter the access key that was set when it was deployed.</p>
-        <label htmlFor="key">Access key</label>
-        <input id="key" name="key" type="password" autoComplete="current-password" autoFocus required />
-        {rejected && <p className="late" role="alert">That key was not accepted. Check it and try again.</p>}
-        <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Checking…' : 'Unlock'}</button>
-      </form>
+        <p>Sign in with your {domain ? `${domain} ` : ''}Google account to open your projects.</p>
+        {error && <p className="late" role="alert">{error}</p>}
+        <a className="btn btn-primary" href={signInUrl()}>Sign in with Google</a>
+      </div>
+    </main>
+  );
+}
+
+export function Unavailable() {
+  const message = useAuth((s) => s.message);
+  return (
+    <main className="blank">
+      <h1>Mindmap could not start</h1>
+      <p>{message}</p>
+      <p><button type="button" className="btn" onClick={() => void loadSession()}>Try again</button></p>
     </main>
   );
 }

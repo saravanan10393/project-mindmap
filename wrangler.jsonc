@@ -15,5 +15,9 @@
       "migrations_dir": "migrations"
     }
   ],
+  "vars": {
+    // Only Google accounts managed by this Workspace domain may sign in.
+    "ALLOWED_DOMAIN": "kissflow.com"
+  },
   "observability": { "enabled": true }
 }

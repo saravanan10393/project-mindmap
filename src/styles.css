@@ -152,11 +152,11 @@ textarea { resize: vertical; line-height: 1.45; }
 .blank, .unlock { min-height: 100%; display: grid; place-content: center; justify-items: start; gap: 12px; padding: 24px; max-width: 520px; margin: 0 auto; }
 .blank h1, .unlock h1 { font: 500 30px/1.15 var(--display); letter-spacing: -0.015em; }
 .blank p { display: flex; gap: 8px; color: var(--ink-2); }
-.unlock form { display: grid; gap: 12px; width: min(380px, 86vw); }
-.unlock p { color: var(--ink-2); }
-.unlock label { font-weight: 500; margin-top: 8px; }
-.unlock input { height: 42px; }
-.unlock .btn { height: 42px; }
+.signin { display: grid; gap: 14px; width: min(380px, 86vw); }
+.signin p { color: var(--ink-2); font-size: 15px; }
+.signin .btn { height: 44px; margin-top: 6px; }
+.home-account { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.home-account .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 6px; }
 
 /* Project screen ---------------------------------------------------------- */
 .project-screen { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); height: 100dvh; }
