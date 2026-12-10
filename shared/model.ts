@@ -33,6 +33,8 @@ export interface TaskNode {
   createdAt: number;
   /** Email of the team member responsible, or null. */
   assignee: string | null;
+  /** Free-form labels. A tag on a branch applies to everything inside it. */
+  tags: string[];
 }
 
 export interface ProjectDoc {
@@ -48,6 +50,8 @@ export const LIMITS = {
   nodes: 5_000,
   effort: 10_000,
   docBytes: 1_500_000,
+  tagsPerItem: 10,
+  tagLength: 30,
 } as const;
 
 // ---------------------------------------------------------------- helpers
@@ -71,6 +75,25 @@ export const isValidId = (s: unknown): s is string => typeof s === 'string' && I
 
 const EMAIL_RE = /^[a-z0-9._%+-]+@[a-z0-9.-]+$/;
 export const isValidEmail = (s: unknown): s is string => typeof s === 'string' && s.length <= 254 && EMAIL_RE.test(s);
+
+/** One tag as stored: single-spaced, no commas or control characters, bounded length. */
+export function cleanTag(s: string): string {
+  return s.replace(/[\u0000-\u001f\u007f,]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, LIMITS.tagLength).trim();
+}
+
+/** Tags compare without regard to case; the first spelling wins. */
+export function cleanTags(tags: readonly string[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of tags) {
+    const t = typeof raw === 'string' ? cleanTag(raw) : '';
+    if (!t || seen.has(t.toLowerCase())) continue;
+    seen.add(t.toLowerCase());
+    out.push(t);
+    if (out.length === LIMITS.tagsPerItem) break;
+  }
+  return out;
+}
 
 export function cleanTitle(s: string): string {
   return s.replace(/[\u0000-\u001f\u007f]+/g, ' ').slice(0, LIMITS.title);
@@ -97,6 +120,7 @@ function makeNode(id: string, parentId: string | null, title: string, now: numbe
     collapsed: false,
     createdAt: now,
     assignee: null,
+    tags: [],
   };
 }
 
@@ -179,6 +203,7 @@ export interface NodePatch {
   due?: string | null;
   collapsed?: boolean;
   assignee?: string | null;
+  tags?: string[];
 }
 
 export function updateNode(doc: ProjectDoc, id: string, patch: NodePatch): ProjectDoc {
@@ -199,6 +224,10 @@ export function updateNode(doc: ProjectDoc, id: string, patch: NodePatch): Proje
   if (patch.due !== undefined && (patch.due === null || isValidDate(patch.due))) {
     next.due = patch.due;
     if (next.start && next.due && next.due < next.start) next.start = next.due;
+  }
+  if (patch.tags !== undefined) {
+    const tags = cleanTags(patch.tags);
+    if (tags.length !== n.tags.length || tags.some((t, i) => t !== n.tags[i])) next.tags = tags;
   }
   const same = (Object.keys(next) as (keyof TaskNode)[]).every((k) => next[k] === n[k]);
   return same ? doc : patchNodes(doc, { [id]: next });
@@ -428,6 +457,13 @@ export function validateDoc(x: unknown): Validation {
     if ((n.status === 'done') !== (n.progress === 100)) return fail(`${where}: status and progress disagree`);
     if (n.status === 'todo' && n.progress !== 0) return fail(`${where}: to-do item has progress`);
     if ((n.status === 'done') !== (n.completedAt !== null)) return fail(`${where}: completed time disagrees with status`);
+    // Absent in documents saved before tags existed; treated as none.
+    if (n.tags !== undefined) {
+      const tags = n.tags;
+      if (!Array.isArray(tags) || tags.length > LIMITS.tagsPerItem || tags.some((t) => typeof t !== 'string')) return fail(`${where}: bad tags`);
+      const cleaned = cleanTags(tags as string[]);
+      if (cleaned.length !== tags.length || cleaned.some((t, i) => t !== tags[i])) return fail(`${where}: bad tags`);
+    }
     if (!Array.isArray(n.children)) return fail(`${where}: bad children`);
     if (n.children.length > 0 && n.status !== 'todo') return fail(`${where}: a branch cannot carry its own status`);
     if (new Set(n.children).size !== n.children.length) return fail(`${where}: duplicate child`);
@@ -449,8 +485,54 @@ export function validateDoc(x: unknown): Validation {
     clean[id] = {
       id, parentId: n.parentId, children: [...n.children], title: n.title, notes: n.notes, status: n.status,
       progress: n.progress, completedAt: n.completedAt, effort: n.effort, start: n.start, due: n.due,
-      collapsed: n.collapsed, createdAt: n.createdAt, assignee: n.assignee ?? null,
+      collapsed: n.collapsed, createdAt: n.createdAt, assignee: n.assignee ?? null, tags: n.tags ? [...n.tags] : [],
     };
   }
   return { ok: true, doc: { schema: 1, id: raw.id, rootId: raw.rootId, nodes: clean } };
+}
+
+// ------------------------------------------------------------------ tags
+
+/** Every tag used in the project with how many items carry it, most used first. */
+export function allTags(doc: ProjectDoc): { tag: string; count: number }[] {
+  const byKey = new Map<string, { tag: string; count: number }>();
+  for (const id of subtreeIds(doc, doc.rootId)) {
+    for (const t of doc.nodes[id]!.tags) {
+      const key = t.toLowerCase();
+      const hit = byKey.get(key);
+      if (hit) hit.count += 1;
+      else byKey.set(key, { tag: t, count: 1 });
+    }
+  }
+  return [...byKey.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+}
+
+/** Whether an item, or any branch above it, carries one of `tags`. */
+export function hasTagInPath(doc: ProjectDoc, id: string, tags: readonly string[]): boolean {
+  const want = new Set(tags.map((t) => t.toLowerCase()));
+  for (let n = doc.nodes[id]; n; n = n.parentId ? doc.nodes[n.parentId] : undefined) {
+    if (n.tags.some((t) => want.has(t.toLowerCase()))) return true;
+  }
+  return false;
+}
+
+/**
+ * The project narrowed to items carrying any of `tags`. A tagged branch
+ * brings everything inside it; branches above a match stay as the path to it.
+ * The result is itself a valid project, so rollups run on it unchanged and
+ * every figure describes exactly the filtered work. Null when nothing matches.
+ */
+export function filterByTags(doc: ProjectDoc, tags: readonly string[]): ProjectDoc | null {
+  const want = new Set(tags.map((t) => t.toLowerCase()));
+  if (want.size === 0) return doc;
+  const kept: Record<string, TaskNode> = {};
+  const visit = (id: string, inherited: boolean): boolean => {
+    const n = doc.nodes[id]!;
+    const matched = inherited || n.tags.some((t) => want.has(t.toLowerCase()));
+    const children = n.children.filter((c) => visit(c, matched));
+    if (!matched && children.length === 0) return false;
+    kept[id] = children.length === n.children.length ? n : { ...n, children };
+    return true;
+  };
+  return visit(doc.rootId, false) ? { ...doc, nodes: kept } : null;
 }

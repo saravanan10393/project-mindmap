@@ -127,6 +127,29 @@ export function Avatar({ email, size = 20 }: { email: string; size?: number }) {
   );
 }
 
+/** A tag, tinted by its own colour so the same tag looks the same everywhere. */
+export function Tag({ tag, onRemove }: { tag: string; onRemove?: () => void }) {
+  return (
+    <span className="tag" style={{ '--tag': `var(--b${personHue(tag.toLowerCase())})` } as React.CSSProperties}>
+      <span className="tag-text">{tag}</span>
+      {onRemove && (
+        <button type="button" onClick={onRemove} aria-label={`Remove tag ${tag}`}><Icon name="close" size={10} /></button>
+      )}
+    </span>
+  );
+}
+
+/** Up to `max` tags, then a count of the rest. */
+export function Tags({ tags, max = 2 }: { tags: string[]; max?: number }) {
+  if (tags.length === 0) return null;
+  return (
+    <span className="tags" title={tags.join(', ')}>
+      {tags.slice(0, max).map((t) => <Tag key={t} tag={t} />)}
+      {tags.length > max && <span className="tag tag-more">+{tags.length - max}</span>}
+    </span>
+  );
+}
+
 /** Inline title editor shared by the map and the outline. */
 export function TitleInput({ id, initial, className }: { id: string; initial: string; className?: string }) {
   const ref = useRef<HTMLInputElement>(null);

@@ -1,10 +1,42 @@
 import { useEffect, useState } from 'react';
-import { percent, setProgress, setStatus, setSubtreeDone, STATUSES, updateNode, type NodePatch } from '../../shared/model.ts';
+import { LIMITS, percent, setProgress, setStatus, setSubtreeDone, STATUSES, updateNode, type NodePatch } from '../../shared/model.ts';
 import { formatDate, formatEffort, localDate } from '../lib/dates.ts';
 import { addChildTo, edit, focusOn, removeNodeById, select } from '../lib/project.ts';
 import { personName } from '../lib/people.ts';
 import { STATUS_LABEL, useView } from '../lib/view.ts';
-import { Avatar, Icon, Ring, StatusBar, StatusLegend } from './bits.tsx';
+import { Avatar, Icon, Ring, StatusBar, StatusLegend, Tag } from './bits.tsx';
+
+function TagField({ id, tags, known }: { id: string; tags: string[]; known: string[] }) {
+  const [text, setText] = useState('');
+  useEffect(() => setText(''), [id]);
+  const full = tags.length >= LIMITS.tagsPerItem;
+  const add = (raw: string) => {
+    const typed = raw.split(',').map((t) => t.trim()).filter(Boolean)
+      // Reuse the project's existing spelling, so "Urgent" and "urgent" stay one tag.
+      .map((t) => known.find((k) => k.toLowerCase() === t.toLowerCase()) ?? t);
+    if (typed.length) edit((d) => updateNode(d, id, { tags: [...tags, ...typed] }));
+    setText('');
+  };
+  const unused = known.filter((k) => !tags.some((t) => t.toLowerCase() === k.toLowerCase()));
+  return (
+    <div className="tag-field">
+      {tags.map((t) => <Tag key={t} tag={t} onRemove={() => edit((d) => updateNode(d, id, { tags: tags.filter((x) => x !== t) }))} />)}
+      {!full && (
+        <input id="f-tags" list="known-tags" value={text} maxLength={LIMITS.tagLength} autoComplete="off"
+          placeholder={tags.length ? 'Add another' : 'Add a tag'}
+          onChange={(e) => (e.target.value.includes(',') ? add(e.target.value) : setText(e.target.value))}
+          onBlur={() => text.trim() && add(text)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') { e.preventDefault(); add(text); }
+            else if (e.key === 'Backspace' && text === '' && tags.length) {
+              edit((d) => updateNode(d, id, { tags: tags.slice(0, -1) }));
+            }
+          }} />
+      )}
+      <datalist id="known-tags">{unused.map((k) => <option key={k} value={k} />)}</datalist>
+    </div>
+  );
+}
 
 function EffortField({ id, value }: { id: string; value: number }) {
   const [text, setText] = useState(String(value));
@@ -21,7 +53,7 @@ function EffortField({ id, value }: { id: string; value: number }) {
 }
 
 export function Inspector() {
-  const { doc, rollups, selectedId, focusId, today, people } = useView();
+  const { doc, rollups, selectedId, focusId, today, people, tags: knownTags } = useView();
   const n = selectedId ? doc.nodes[selectedId] : undefined;
   const r = selectedId ? rollups.get(selectedId) : undefined;
   if (!n || !r) return null;
@@ -93,6 +125,12 @@ export function Inspector() {
         </select>
         </div>
         {people.length <= 1 && <p className="hint">Add teammates with Share to assign work to them.</p>}
+      </div>
+
+      <div className="field">
+        <label htmlFor="f-tags">Tags</label>
+        <TagField id={id} tags={n.tags} known={knownTags} />
+        {!r.leaf && n.tags.length > 0 && <p className="hint">Filtering by a branch's tag shows everything inside it.</p>}
       </div>
 
       <div className="field field-dates">

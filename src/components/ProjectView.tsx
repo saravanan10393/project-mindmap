@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ShareDialog } from './ShareDialog.tsx';
-import { pathTo, percent } from '../../shared/model.ts';
+import { filterByTags, pathTo, percent } from '../../shared/model.ts';
 import { formatDate, localDate } from '../lib/dates.ts';
 import {
-  closeProject, focusOn, openProject, redo, resolveConflict, restoreDeleted, retrySave, select, startRename, undo, useProject,
+  clearFilter, closeProject, focusOn, openProject, toggleFilterTag, redo, resolveConflict, restoreDeleted, retrySave, select, startRename, undo, useProject,
 } from '../lib/project.ts';
 import { navigate, projectUrl, VIEWS, type Route, type ViewName } from '../lib/router.ts';
 import { toggleTheme, useUi } from '../lib/ui.ts';
@@ -54,7 +54,7 @@ function SyncStatus() {
 }
 
 export function ProjectView({ route }: { route: Extract<Route, { name: 'project' }> }) {
-  const { status, error, doc, selectedId, editing, sync, past, future, owner, team } = useProject();
+  const { status, error, doc, selectedId, editing, sync, past, future, owner, team, filterTags } = useProject();
   const [sharing, setSharing] = useState(false);
   const theme = useUi((s) => s.theme);
   const today = useToday();
@@ -66,12 +66,26 @@ export function ProjectView({ route }: { route: Extract<Route, { name: 'project'
   }, [route.id]);
 
   const focusId = doc && route.focus && doc.nodes[route.focus] ? route.focus : doc?.rootId ?? '';
+  // Under a tag filter the views draw a narrowed copy of the project. If the focused
+  // branch has nothing with those tags, the whole project is kept and the view says so.
+  const narrowed = useMemo(() => {
+    if (!doc || filterTags.length === 0) return null;
+    const f = filterByTags(doc, filterTags);
+    return f && f.nodes[focusId] ? f : null;
+  }, [doc, filterTags, focusId]);
+  const noMatches = filterTags.length > 0 && !narrowed;
   const ctx = useMemo<ViewCtx | null>(() => {
     if (!doc) return null;
-    const d = derive(doc, today);
+    const shown = narrowed ?? doc;
+    const d = derive(shown, doc, today);
     const people = team ? [team.owner, ...team.members.map((m) => m.email)] : owner ? [owner] : [];
-    return { doc, rollups: d.rollups, today, focusId, selectedId, editing, branchOf: (id) => d.branch.get(id) ?? -1, people, nav };
-  }, [doc, today, focusId, selectedId, editing, team, owner]);
+    return {
+      doc: shown, rollups: d.rollups, today, focusId,
+      selectedId: selectedId && shown.nodes[selectedId] ? selectedId : null,
+      editing: editing && shown.nodes[editing.id] ? editing : null,
+      branchOf: (id) => d.branch.get(id) ?? -1, people, tags: d.tags, filterKey: narrowed ? filterTags.join(',').toLowerCase() : '', nav,
+    };
+  }, [doc, narrowed, filterTags, today, focusId, selectedId, editing, team, owner]);
 
   const name = doc ? displayTitle(doc.nodes[doc.rootId]!.title) : '';
   useEffect(() => {
@@ -128,6 +142,9 @@ export function ProjectView({ route }: { route: Extract<Route, { name: 'project'
 
   const r = ctx.rollups.get(focusId)!;
   const crumbs = pathTo(doc, focusId);
+  const isOn = (tag: string) => filterTags.some((t) => t.toLowerCase() === tag.toLowerCase());
+  // Tags being filtered on stay listed even if the last item carrying them is gone, so they can be switched off.
+  const filterChoices = [...ctx.tags, ...filterTags.filter((t) => !ctx.tags.some((k) => k.toLowerCase() === t.toLowerCase()))];
   const View = VIEW[route.view];
   const exportJson = () => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' }));
@@ -177,23 +194,46 @@ export function ProjectView({ route }: { route: Extract<Route, { name: 'project'
             <p className="pulse-facts">
               <span><b>{r.counts.done} of {r.leaves}</b> {r.leaves === 1 ? 'task' : 'tasks'} done</span>
               <StatusLegend r={r} />
+              {narrowed && <span className="filter-note">Only items tagged {filterTags.join(' or ')}</span>}
               {r.overdue > 0 && <span className="late">{r.overdue} overdue</span>}
               {r.spanEnd && !r.complete && <span className="muted">Last due date {formatDate(r.spanEnd, today)}</span>}
             </p>
           </div>
         </section>
 
-        <nav className="tabs" aria-label="Views">
-          {VIEWS.map((v) => (
-            <button key={v} type="button" className={route.view === v ? 'is-on' : ''} aria-current={route.view === v ? 'page' : undefined}
-              onClick={() => navigate(projectUrl(route.id, v, focusId === doc.rootId ? null : focusId), true)}>
-              {VIEW_LABEL[v]}
-            </button>
-          ))}
-        </nav>
+        <div className="tabs-row">
+          <nav className="tabs" aria-label="Views">
+            {VIEWS.map((v) => (
+              <button key={v} type="button" className={route.view === v ? 'is-on' : ''} aria-current={route.view === v ? 'page' : undefined}
+                onClick={() => navigate(projectUrl(route.id, v, focusId === doc.rootId ? null : focusId), true)}>
+                {VIEW_LABEL[v]}
+              </button>
+            ))}
+          </nav>
+          {filterChoices.length > 0 && (
+            <div className="filter" role="group" aria-label="Filter by tag">
+              <span className="filter-label">Filter by tag</span>
+              {filterChoices.map((t) => (
+                <button key={t} type="button" className={`filter-tag ${isOn(t) ? 'is-on' : ''}`} aria-pressed={isOn(t)} onClick={() => toggleFilterTag(t)}>
+                  {t}
+                </button>
+              ))}
+              {filterTags.length > 0 && <button type="button" className="link filter-clear" onClick={clearFilter}>Clear</button>}
+            </div>
+          )}
+        </div>
 
         <div className="workspace">
-          <div className="stage"><View /></div>
+          <div className="stage">
+            {noMatches ? (
+              <div className="view-empty-wrap">
+                <div className="view-empty">
+                  <p>Nothing in “{displayTitle(doc.nodes[focusId]!.title)}” is tagged {filterTags.join(' or ')}.</p>
+                  <p><button type="button" className="btn" onClick={clearFilter}>Clear the filter</button></p>
+                </div>
+              </div>
+            ) : <View />}
+          </div>
           <Inspector />
         </div>
       </div>

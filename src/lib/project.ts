@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import {
-  addChild, moveNode, newId, removeNode, subtreeIds, updateNode, validateDoc, type ProjectDoc,
+  addChild, hasTagInPath, moveNode, newId, removeNode, subtreeIds, updateNode, validateDoc, type ProjectDoc,
 } from '../../shared/model.ts';
 import { api, ApiError, useAuth, type Role, type Stored, type Team } from './api.ts';
 import { navigate, projectUrl, useRoute } from './router.ts';
@@ -227,12 +227,14 @@ interface ProjectState {
   role: Role;
   /** Everyone with access. Null until loaded. */
   team: Team | null;
+  /** When not empty, views show only items carrying one of these tags. */
+  filterTags: string[];
 }
 
 const blank: ProjectState = {
   id: null, status: 'idle', error: '', doc: null, past: [], future: [],
   selectedId: null, editing: null, sync: 'saved', syncMessage: '',
-  owner: '', role: 'member', team: null,
+  owner: '', role: 'member', team: null, filterTags: [],
 };
 
 export const useProject = create<ProjectState>(() => blank);
@@ -422,6 +424,13 @@ export function redo() {
   fixSelection();
 }
 
+export function toggleFilterTag(tag: string) {
+  const cur = get().filterTags;
+  const key = tag.toLowerCase();
+  set({ filterTags: cur.some((t) => t.toLowerCase() === key) ? cur.filter((t) => t.toLowerCase() !== key) : [...cur, tag] });
+}
+export const clearFilter = () => set({ filterTags: [] });
+
 export const select = (id: string | null) => {
   if (get().selectedId !== id) set({ selectedId: id });
 };
@@ -429,7 +438,14 @@ export const startRename = (id: string) => set({ selectedId: id, editing: { id, 
 
 function addNode(parentId: string, index?: number) {
   const id = newId();
-  if (!edit((d, now) => addChild(d, parentId, '', now, index, id), `new:${id}`)) {
+  const filter = get().filterTags;
+  const add = (d: ProjectDoc, now: number) => {
+    const next = addChild(d, parentId, '', now, index, id);
+    // Under a tag filter a new item takes the filter's tags, unless a branch above
+    // already carries one; otherwise it would vanish the moment it was created.
+    return next !== d && filter.length && !hasTagInPath(next, id, filter) ? updateNode(next, id, { tags: filter }) : next;
+  };
+  if (!edit(add, `new:${id}`)) {
     toast('This project has reached its item limit.');
     return;
   }

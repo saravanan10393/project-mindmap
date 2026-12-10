@@ -12,6 +12,13 @@ Project management where the mind map is the project. Break work into branches a
 | Timeline | When does it all happen? Branch bars span the dates inside them. |
 | Trends | Burn-up chart, projected finish at the recent pace, overdue and blocked items. |
 
+## Tags and filtering
+
+- Add tags to any item in the details panel (type and press Enter, or pick one already used in the project). Up to 10 per item; "Urgent" and "urgent" are the same tag.
+- **Filter by tag** (next to the view tabs) narrows every view to items carrying any of the chosen tags. A tagged branch brings everything inside it, and the branches above a match stay visible as the path to it.
+- While a filter is on, the progress header and every figure describe only the filtered work, so "how far along is everything tagged backend?" is one click.
+- An item created while a filter is on takes the filter's tags, so it does not vanish as soon as it is added.
+
 ## How progress is calculated
 
 There is one rule, implemented once in `shared/model.ts` and used by the browser and the server:

@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { computeRollups, setStatus, updateNode, type ProjectDoc, type Rollup, type Status } from '../../shared/model.ts';
+import { allTags, computeRollups, setStatus, updateNode, type ProjectDoc, type Rollup, type Status } from '../../shared/model.ts';
 import { addChildTo, addSiblingOf, edit, focusOn, nudge, removeNodeById, startRename } from './project.ts';
 
 /** Everything a view needs to draw the focused part of a project. */
@@ -15,6 +15,10 @@ export interface ViewCtx {
   branchOf: (id: string) => number;
   /** Emails of everyone on the project, owner first. */
   people: string[];
+  /** Every tag in the whole project, most used first. */
+  tags: string[];
+  /** Changes whenever the tag filter does, so views can re-frame. */
+  filterKey: string;
   /** Views register how arrow keys move the selection. */
   nav: { current: ((key: string) => void) | null };
 }
@@ -26,20 +30,37 @@ export function useView(): ViewCtx {
   return ctx;
 }
 
-let memo: { doc: ProjectDoc; today: string; rollups: Map<string, Rollup>; branch: Map<string, number> } | null = null;
+interface Derived {
+  shown: ProjectDoc;
+  whole: ProjectDoc;
+  today: string;
+  rollups: Map<string, Rollup>;
+  branch: Map<string, number>;
+  tags: string[];
+}
+let memo: Derived | null = null;
 
-export function derive(doc: ProjectDoc, today: string) {
-  if (memo && memo.doc === doc && memo.today === today) return memo;
-  const branch = new Map<string, number>([[doc.rootId, -1]]);
-  doc.nodes[doc.rootId]!.children.forEach((top, i) => {
-    const stack = [top];
-    while (stack.length) {
-      const id = stack.pop()!;
-      branch.set(id, i % 8);
-      stack.push(...doc.nodes[id]!.children);
-    }
-  });
-  memo = { doc, today, rollups: computeRollups(doc, today), branch };
+/**
+ * `shown` is what the views draw (the whole project, or it narrowed by a
+ * filter) and is what the figures are computed from. Branch colours and the
+ * tag list come from the `whole` project so they do not shift when filtering.
+ */
+export function derive(shown: ProjectDoc, whole: ProjectDoc, today: string): Derived {
+  if (memo && memo.shown === shown && memo.whole === whole && memo.today === today) return memo;
+  let branch = memo?.whole === whole ? memo.branch : null;
+  if (!branch) {
+    branch = new Map<string, number>([[whole.rootId, -1]]);
+    whole.nodes[whole.rootId]!.children.forEach((top, i) => {
+      const stack = [top];
+      while (stack.length) {
+        const id = stack.pop()!;
+        branch!.set(id, i % 8);
+        stack.push(...whole.nodes[id]!.children);
+      }
+    });
+  }
+  const tags = memo?.whole === whole ? memo.tags : allTags(whole).map((t) => t.tag);
+  memo = { shown, whole, today, rollups: computeRollups(shown, today), branch, tags };
   return memo;
 }
 

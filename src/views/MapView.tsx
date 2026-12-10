@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isInSubtree, moveNode, percent, type ProjectDoc, type Rollup } from '../../shared/model.ts';
-import { Avatar, displayTitle, Icon, Mark, TitleInput } from '../components/bits.tsx';
+import { Avatar, displayTitle, Icon, Mark, Tags, TitleInput } from '../components/bits.tsx';
 import { measureText, resetMeasurements } from '../lib/measure.ts';
 import { addChildTo, edit, focusOn, select, startRename } from '../lib/project.ts';
 import { toggleCollapsed, cycleStatus, useView } from '../lib/view.ts';
 
 const FONT = '500 14px "Geist Variable", system-ui, sans-serif';
+const TAG_FONT = '500 11px "Geist Variable", system-ui, sans-serif';
 const ROOT_FONT = '600 21px "Fraunces Variable", Georgia, serif';
 const H = 36;
 const ROOT_H = 60;
@@ -30,10 +31,13 @@ function layout(doc: ProjectDoc, rollups: Map<string, Rollup>, focusId: string, 
     const n = doc.nodes[id]!;
     const r = rollups.get(id)!;
     const text = measureText(displayTitle(n.title), root ? ROOT_FONT : FONT);
-    const extras = (n.assignee ? 26 : 0) + (r.leaf ? 0 : 40) + (r.overdue > 0 ? 20 : 0) + (!r.leaf && r.counts.blocked > 0 ? 20 : 0);
+    const shownTags = n.tags.slice(0, 2);
+    const tagW = shownTags.reduce((sum, t) => sum + Math.min(96, Math.ceil(measureText(t, TAG_FONT)) + 14) + 4, 0)
+      + (n.tags.length > 2 ? 30 : 0) + (n.tags.length ? 4 : 0);
+    const extras = tagW + (n.assignee ? 26 : 0) + (r.leaf ? 0 : 40) + (r.overdue > 0 ? 20 : 0) + (!r.leaf && r.counts.blocked > 0 ? 20 : 0);
     const w = Math.ceil(text) + (root ? 104 : 50) + extras;
     const min = id === editingId ? 200 : root ? 160 : 80;
-    return Math.max(min, Math.min(root ? 460 : 320, w));
+    return Math.max(min, Math.min((root ? 460 : 320) + tagW, w));
   };
   const kids = (id: string) => (id === focusId || !doc.nodes[id]!.collapsed ? doc.nodes[id]!.children : []);
   const heights = new Map<string, number>();
@@ -103,7 +107,7 @@ const clampK = (k: number) => Math.max(0.25, Math.min(2, k));
 
 export function MapView() {
   const ctx = useView();
-  const { doc, rollups, focusId, selectedId, editing, branchOf } = ctx;
+  const { doc, rollups, focusId, selectedId, editing, branchOf, filterKey } = ctx;
   const host = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [cam, setCam] = useState<Camera>({ x: 0, y: 0, k: 1 });
@@ -147,7 +151,7 @@ export function MapView() {
   const ready = size.w > 0 && size.h > 0;
   useLayoutEffect(() => {
     if (ready) fit();
-  }, [focusId, ready, fontEpoch, fit]);
+  }, [focusId, filterKey, ready, fontEpoch, fit]);
 
   // Keep the selected node on screen (keyboard navigation, new nodes).
   useEffect(() => {
@@ -294,6 +298,7 @@ export function MapView() {
               {isEditing
                 ? <TitleInput id={p.id} initial={n.title} className="map-title" />
                 : <span className="map-title" title={n.title}>{displayTitle(n.title)}</span>}
+              <Tags tags={n.tags} />
               {n.assignee && <Avatar email={n.assignee} size={18} />}
               {!r.leaf && <span className="map-pct">{percent(r)}%</span>}
               {!r.leaf && r.counts.blocked > 0 && (
