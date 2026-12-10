@@ -1,0 +1,41 @@
+{
+  "name": "project-mindmap",
+  "version": "0.1.0",
+  "description": "Mind-map-first project management with progress rollups at every level",
+  "scripts": {
+    "dev": "vite",
+    "build": "wrangler types && tsc -b && vite build",
+    "preview": "npm run build && vite preview",
+    "test": "vitest run",
+    "typecheck": "wrangler types && tsc -b",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:migrate": "wrangler d1 migrations apply DB --remote",
+    "deploy": "npm run build && wrangler deploy",
+    "cf-typegen": "wrangler types"
+  },
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/fraunces": "^5.3.1",
+    "@fontsource-variable/geist": "^5.3.1",
+    "d3-hierarchy": "^3.1.3",
+    "d3-shape": "^3.2.1",
+    "hono": "^5.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.72.1",
+    "@types/d3-hierarchy": "^3.1.7",
+    "@types/d3-shape": "^3.2.0",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.172.1"
+  },
+  "private": true
+}
