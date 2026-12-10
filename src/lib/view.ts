@@ -17,8 +17,10 @@ export interface ViewCtx {
   people: string[];
   /** Every tag in the whole project, most used first. */
   tags: string[];
-  /** Changes whenever the tag filter does, so views can re-frame. */
+  /** Changes whenever the filter does, so views can re-frame. */
   filterKey: string;
+  /** Tasks shown only because they are in hand, although the filter no longer matches them. */
+  offFilter: Set<string>;
   /** Views register how arrow keys move the selection. */
   nav: { current: ((key: string) => void) | null };
 }

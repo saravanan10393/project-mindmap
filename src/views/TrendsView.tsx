@@ -1,4 +1,5 @@
 import { useMemo, useRef } from 'react';
+import { inherit } from '../../shared/filter.ts';
 import { isLeaf, percent, STATUSES, subtreeIds, type Status } from '../../shared/model.ts';
 import { personName } from '../lib/people.ts';
 import { Avatar, displayTitle, Mark, StatusBar } from '../components/bits.tsx';
@@ -84,10 +85,12 @@ export function TrendsView() {
   // The same effort-weighted sums as the rollups, grouped by assignee instead of by branch.
   const byPerson = useMemo(() => {
     const groups = new Map<string, { effort: number; done: number; leaves: number; counts: Record<Status, number>; effortBy: Record<Status, number> }>();
+    const inherited = inherit(doc);
     for (const id of subtreeIds(doc, focusId)) {
       const n = doc.nodes[id]!;
       if (!isLeaf(n)) continue;
-      const key = n.assignee ?? '';
+      // The same rule as the assignee filter: a branch's assignee covers tasks without their own.
+      const key = inherited.get(id)?.assignee ?? '';
       const g = groups.get(key) ?? { effort: 0, done: 0, leaves: 0, counts: { todo: 0, doing: 0, blocked: 0, done: 0 }, effortBy: { todo: 0, doing: 0, blocked: 0, done: 0 } };
       g.effort += n.effort;
       g.done += (n.effort * n.progress) / 100;

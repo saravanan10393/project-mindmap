@@ -506,33 +506,3 @@ export function allTags(doc: ProjectDoc): { tag: string; count: number }[] {
   }
   return [...byKey.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
 }
-
-/** Whether an item, or any branch above it, carries one of `tags`. */
-export function hasTagInPath(doc: ProjectDoc, id: string, tags: readonly string[]): boolean {
-  const want = new Set(tags.map((t) => t.toLowerCase()));
-  for (let n = doc.nodes[id]; n; n = n.parentId ? doc.nodes[n.parentId] : undefined) {
-    if (n.tags.some((t) => want.has(t.toLowerCase()))) return true;
-  }
-  return false;
-}
-
-/**
- * The project narrowed to items carrying any of `tags`. A tagged branch
- * brings everything inside it; branches above a match stay as the path to it.
- * The result is itself a valid project, so rollups run on it unchanged and
- * every figure describes exactly the filtered work. Null when nothing matches.
- */
-export function filterByTags(doc: ProjectDoc, tags: readonly string[]): ProjectDoc | null {
-  const want = new Set(tags.map((t) => t.toLowerCase()));
-  if (want.size === 0) return doc;
-  const kept: Record<string, TaskNode> = {};
-  const visit = (id: string, inherited: boolean): boolean => {
-    const n = doc.nodes[id]!;
-    const matched = inherited || n.tags.some((t) => want.has(t.toLowerCase()));
-    const children = n.children.filter((c) => visit(c, matched));
-    if (!matched && children.length === 0) return false;
-    kept[id] = children.length === n.children.length ? n : { ...n, children };
-    return true;
-  };
-  return visit(doc.rootId, false) ? { ...doc, nodes: kept } : null;
-}

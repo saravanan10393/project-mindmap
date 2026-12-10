@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addChild, allTags, cleanTags, computeRollups, filterByTags, hasTagInPath, createDoc, moveNode, percent, removeNode, setProgress, setStatus, setSubtreeDone,
+  addChild, cleanTags, computeRollups, createDoc, moveNode, percent, removeNode, setProgress, setStatus, setSubtreeDone,
   STATUSES, subtreeIds, summarize, updateNode, validateDoc, isLeaf, type ProjectDoc,
 } from './model.ts';
 import { sampleDoc } from './sample.ts';
@@ -235,29 +235,5 @@ describe('tags', () => {
       x.nodes.a1.tags = bad;
       expect(validateDoc(x).ok).toBe(false);
     }
-  });
-
-  it('filters to tagged items, what is inside them, and the path above them', () => {
-    let d = tree(); // root > a > (a1, a2), b
-    d = addChild(d, 'a1', 'deep', NOW, undefined, 'a1x');
-    d = updateNode(d, 'a1', { tags: ['v2'] });
-    d = updateNode(d, 'b', { tags: ['Ops'] });
-    d = updateNode(d, 'a2', { effort: 5 });
-    const f = filterByTags(d, ['V2'])!;
-    expect(Object.keys(f.nodes).sort()).toEqual(['a', 'a1', 'a1x', 'root']);
-    expect(f.nodes.a!.children).toEqual(['a1']);
-    valid(f);
-    expect(filterByTags(d, ['v2', 'ops'])!.nodes.b).toBeDefined();
-    expect(filterByTags(d, ['nope'])).toBeNull();
-    expect(filterByTags(d, [])).toBe(d);
-    // Figures describe only the filtered work: a2 (effort 5, not tagged) no longer counts.
-    d = setStatus(d, 'a1x', 'done', NOW);
-    expect(computeRollups(d, '').get('root')!.progress).toBeCloseTo(1 / 7);
-    const r = computeRollups(filterByTags(d, ['v2'])!, '').get('root')!;
-    expect(r.leaves).toBe(1);
-    expect(r.complete).toBe(true);
-    expect(hasTagInPath(d, 'a1x', ['v2'])).toBe(true);
-    expect(hasTagInPath(d, 'a2', ['v2'])).toBe(false);
-    expect(allTags(d)).toEqual([{ tag: 'Ops', count: 1 }, { tag: 'v2', count: 1 }]);
   });
 });

@@ -8,7 +8,7 @@ import { STATUS_LABEL, toggleCollapsed, cycleStatus, useView } from '../lib/view
 
 export function OutlineView() {
   const ctx = useView();
-  const { doc, rollups, focusId, selectedId, editing, today } = ctx;
+  const { doc, rollups, focusId, selectedId, editing, today, offFilter } = ctx;
   const rows = useMemo(() => rowsUnder(doc, focusId), [doc, focusId]);
   const list = useRef<HTMLDivElement>(null);
 
@@ -47,7 +47,7 @@ export function OutlineView() {
           return (
             <div key={id} role="treeitem" aria-level={depth + 1} aria-selected={selectedId === id}
               aria-expanded={r.leaf ? undefined : !n.collapsed || id === focusId}
-              className={`outline-row ${selectedId === id ? 'is-selected' : ''} ${r.complete ? 'is-complete' : ''}`}
+              className={`outline-row ${selectedId === id ? 'is-selected' : ''} ${r.complete ? 'is-complete' : ''} ${offFilter.has(id) ? 'is-off-filter' : ''}`}
               onClick={() => select(id)} onDoubleClick={() => startRename(id)}>
               <span className="outline-item" style={{ paddingLeft: depth * 22 }}>
                 {r.leaf || id === focusId ? <span className="caret-space" /> : (

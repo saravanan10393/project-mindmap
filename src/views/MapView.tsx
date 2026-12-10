@@ -107,7 +107,7 @@ const clampK = (k: number) => Math.max(0.25, Math.min(2, k));
 
 export function MapView() {
   const ctx = useView();
-  const { doc, rollups, focusId, selectedId, editing, branchOf, filterKey } = ctx;
+  const { doc, rollups, focusId, selectedId, editing, branchOf, filterKey, offFilter } = ctx;
   const host = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [cam, setCam] = useState<Camera>({ x: 0, y: 0, k: 1 });
@@ -287,7 +287,7 @@ export function MapView() {
           const cls = [
             'map-node', isRoot ? 'is-root' : '', p.side === -1 ? 'is-left' : '',
             selectedId === p.id ? 'is-selected' : '', r.complete ? 'is-complete' : '',
-            drag?.target === p.id ? 'is-target' : '', drag?.id === p.id ? 'is-lifted' : '',
+            drag?.target === p.id ? 'is-target' : '', drag?.id === p.id ? 'is-lifted' : '', offFilter.has(p.id) ? 'is-off-filter' : '',
           ].join(' ');
           return (
             <div key={p.id} data-node={p.id} className={cls}

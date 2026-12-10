@@ -1,7 +1,9 @@
 import { create } from 'zustand';
 import {
-  addChild, hasTagInPath, moveNode, newId, removeNode, subtreeIds, updateNode, validateDoc, type ProjectDoc,
+  addChild, moveNode, newId, removeNode, subtreeIds, updateNode, validateDoc, type ProjectDoc,
 } from '../../shared/model.ts';
+import { applyFilter, inherit, isFiltering, NO_FILTER, type Filter } from '../../shared/filter.ts';
+import { localDate } from './dates.ts';
 import { api, ApiError, useAuth, type Role, type Stored, type Team } from './api.ts';
 import { navigate, projectUrl, useRoute } from './router.ts';
 import { toast } from './ui.ts';
@@ -227,14 +229,12 @@ interface ProjectState {
   role: Role;
   /** Everyone with access. Null until loaded. */
   team: Team | null;
-  /** When not empty, views show only items carrying one of these tags. */
-  filterTags: string[];
 }
 
 const blank: ProjectState = {
   id: null, status: 'idle', error: '', doc: null, past: [], future: [],
   selectedId: null, editing: null, sync: 'saved', syncMessage: '',
-  owner: '', role: 'member', team: null, filterTags: [],
+  owner: '', role: 'member', team: null,
 };
 
 export const useProject = create<ProjectState>(() => blank);
@@ -424,12 +424,22 @@ export function redo() {
   fixSelection();
 }
 
-export function toggleFilterTag(tag: string) {
-  const cur = get().filterTags;
-  const key = tag.toLowerCase();
-  set({ filterTags: cur.some((t) => t.toLowerCase() === key) ? cur.filter((t) => t.toLowerCase() !== key) : [...cur, tag] });
+function currentFilter(): Filter {
+  const route = useRoute.getState().route;
+  return route.name === 'project' ? route.filter : NO_FILTER;
 }
-export const clearFilter = () => set({ filterTags: [] });
+
+/** Changes the filter (kept in the URL) and lets go of a selection the new filter hides. */
+export function setFilter(next: Filter) {
+  const route = useRoute.getState().route;
+  const { doc, selectedId } = get();
+  if (route.name !== 'project') return;
+  navigate(projectUrl(route.id, route.view, route.focus, next), true);
+  if (doc && selectedId && isFiltering(next) && !applyFilter(doc, next, localDate()).doc?.nodes[selectedId]) {
+    set({ selectedId: null, editing: null });
+  }
+}
+export const clearFilter = () => setFilter(NO_FILTER);
 
 export const select = (id: string | null) => {
   if (get().selectedId !== id) set({ selectedId: id });
@@ -438,12 +448,17 @@ export const startRename = (id: string) => set({ selectedId: id, editing: { id, 
 
 function addNode(parentId: string, index?: number) {
   const id = newId();
-  const filter = get().filterTags;
+  const filter = currentFilter();
   const add = (d: ProjectDoc, now: number) => {
     const next = addChild(d, parentId, '', now, index, id);
-    // Under a tag filter a new item takes the filter's tags, unless a branch above
-    // already carries one; otherwise it would vanish the moment it was created.
-    return next !== d && filter.length && !hasTagInPath(next, id, filter) ? updateNode(next, id, { tags: filter }) : next;
+    if (next === d || !isFiltering(filter)) return next;
+    // Make the new item match the filter where a field can do it, so it belongs
+    // in the view it was created in: missing tags, and the person being filtered on.
+    const mine = inherit(next).get(id)!;
+    const lacking = filter.tags.filter((t) => !mine.tags.has(t.toLowerCase()));
+    const tags = filter.tagMode === 'all' ? lacking : lacking.length === filter.tags.length ? lacking.slice(0, 1) : [];
+    const person = filter.assignees.length && !filter.assignees.includes(mine.assignee) ? filter.assignees.find((a) => a !== '') : undefined;
+    return updateNode(next, id, { ...(tags.length ? { tags } : {}), ...(person ? { assignee: person } : {}) });
   };
   if (!edit(add, `new:${id}`)) {
     toast('This project has reached its item limit.');
@@ -503,7 +518,7 @@ export function removeNodeById(id: string) {
   const inside = subtreeIds(doc, id).length - 1;
   const route = useRoute.getState().route;
   if (route.name === 'project' && route.focus && subtreeIds(doc, id).includes(route.focus)) {
-    navigate(projectUrl(route.id, route.view, n.parentId === doc.rootId ? null : n.parentId), true);
+    navigate(projectUrl(route.id, route.view, n.parentId === doc.rootId ? null : n.parentId, route.filter), true);
   }
   edit((d) => removeNode(d, id));
   set({ selectedId: siblings[i + 1] ?? siblings[i - 1] ?? n.parentId, editing: null });
@@ -527,5 +542,5 @@ export function focusOn(id: string | null) {
   const route = useRoute.getState().route;
   const doc = get().doc;
   if (route.name !== 'project' || !doc) return;
-  navigate(projectUrl(route.id, route.view, id && id !== doc.rootId && doc.nodes[id] ? id : null));
+  navigate(projectUrl(route.id, route.view, id && id !== doc.rootId && doc.nodes[id] ? id : null, route.filter));
 }

@@ -8,7 +8,7 @@ import { rowsUnder, trail } from '../lib/tree.ts';
 import { STATUS_LABEL, useView } from '../lib/view.ts';
 
 export function BoardView() {
-  const { doc, focusId, selectedId, editing, today } = useView();
+  const { doc, focusId, selectedId, editing, today, offFilter } = useView();
   const [over, setOver] = useState<Status | null>(null);
   const columns = useMemo(() => {
     const cols: Record<Status, string[]> = { todo: [], doing: [], blocked: [], done: [] };
@@ -45,7 +45,7 @@ export function BoardView() {
                 const late = !!n.due && n.due < today && status !== 'done';
                 return (
                   <article key={id} draggable={editing?.id !== id} tabIndex={0}
-                    className={`card ${selectedId === id ? 'is-selected' : ''}`}
+                    className={`card ${selectedId === id ? 'is-selected' : ''} ${offFilter.has(id) ? 'is-off-filter' : ''}`}
                     onDragStart={(e) => { e.dataTransfer.setData('text/plain', id); e.dataTransfer.effectAllowed = 'move'; select(id); }}
                     onClick={() => select(id)} onFocus={() => select(id)} onDoubleClick={() => startRename(id)}>
                     {editing?.id === id

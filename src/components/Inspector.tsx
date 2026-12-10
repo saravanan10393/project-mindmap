@@ -125,6 +125,7 @@ export function Inspector() {
         </select>
         </div>
         {people.length <= 1 && <p className="hint">Add teammates with Share to assign work to them.</p>}
+        {!r.leaf && n.assignee && <p className="hint">Covers every task inside that has no assignee of its own.</p>}
       </div>
 
       <div className="field">

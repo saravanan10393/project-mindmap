@@ -14,10 +14,18 @@ Project management where the mind map is the project. Break work into branches a
 
 ## Tags and filtering
 
-- Add tags to any item in the details panel (type and press Enter, or pick one already used in the project). Up to 10 per item; "Urgent" and "urgent" are the same tag.
-- **Filter by tag** (next to the view tabs) narrows every view to items carrying any of the chosen tags. A tagged branch brings everything inside it, and the branches above a match stay visible as the path to it.
-- While a filter is on, the progress header and every figure describe only the filtered work, so "how far along is everything tagged backend?" is one click.
-- An item created while a filter is on takes the filter's tags, so it does not vanish as soon as it is added.
+Add tags to any item in the details panel (type and press Enter, or pick one already used in the project). Up to 10 per item; "Urgent" and "urgent" are the same tag.
+
+The filter bar beside the view tabs narrows every view at once:
+
+- **Search** (press `/`) matches words in a task's title or in a branch above it.
+- **Assignee**, **Tags**, **Status** and **Due** each open a menu. Choices inside one menu are alternatives; the menus combine. "Ravi or Mira" + "backend" + "Overdue" shows overdue backend tasks belonging to either of them. Tags can be switched from any to all.
+- **Mine** is a one-click filter for your own work.
+- Each option shows how many tasks it would show given the other filters, and the bar says how many tasks match.
+- A tag or an assignee on a branch covers every task inside it (an assignee only where the task has none of its own). Status and due date are judged per task. Branches stay visible as the path to a match.
+- While a filter is on, the progress header and every figure describe only the matching work.
+- The filter is part of the address, so a filtered view can be bookmarked or sent to a teammate.
+- The item you are working on stays in view, dimmed, if an edit stops it matching; it leaves when you select something else. An item created under a filter takes the filter's tags and person.
 
 ## How progress is calculated
 
