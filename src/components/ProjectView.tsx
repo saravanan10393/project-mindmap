@@ -13,7 +13,7 @@ import { MapView } from '../views/MapView.tsx';
 import { OutlineView } from '../views/OutlineView.tsx';
 import { TimelineView } from '../views/TimelineView.tsx';
 import { TrendsView } from '../views/TrendsView.tsx';
-import { displayTitle, Icon, Ring, StatusBar, StatusLegend } from './bits.tsx';
+import { Avatar, displayTitle, Icon, Ring, StatusBar, StatusLegend } from './bits.tsx';
 import { Inspector } from './Inspector.tsx';
 import { Modal } from './Overlays.tsx';
 
@@ -155,7 +155,13 @@ export function ProjectView({ route }: { route: Extract<Route, { name: 'project'
           <button type="button" className="btn btn-quiet btn-icon" onClick={undo} disabled={!past.length} aria-label="Undo" title="Undo (⌘Z)"><Icon name="undo" /></button>
           <button type="button" className="btn btn-quiet btn-icon" onClick={redo} disabled={!future.length} aria-label="Redo" title="Redo (⇧⌘Z)"><Icon name="redo" /></button>
           <button type="button" className="btn btn-quiet share-button" onClick={() => setSharing(true)} title="See who has access, or add people">
-            Share{team && team.members.length > 0 && <span className="count">{team.members.length + 1}</span>}
+            {team && team.members.length > 0 && (
+              <span className="face-stack">
+                {[team.owner, ...team.members.map((m) => m.email)].slice(0, 4).map((e) => <Avatar key={e} email={e} size={22} />)}
+                {team.members.length + 1 > 4 && <span className="count">+{team.members.length - 3}</span>}
+              </span>
+            )}
+            Share
           </button>
           <button type="button" className="btn btn-quiet" onClick={exportJson} title="Download this project as a file">Export</button>
           <button type="button" className="btn btn-quiet btn-icon" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'}>

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useAuth } from '../lib/api.ts';
-import { personName } from '../lib/people.ts';
+import { usePeople } from '../lib/people.ts';
 import { addMember, loadTeam, removeMember, useProject } from '../lib/project.ts';
 import { navigate } from '../lib/router.ts';
 import { toast } from '../lib/ui.ts';
@@ -12,6 +12,8 @@ export function ShareDialog({ name, onClose }: { name: string; onClose: () => vo
   const role = useProject((s) => s.role);
   const me = useAuth((s) => s.user?.email ?? '');
   const domain = useAuth((s) => s.domain);
+  const known = usePeople((s) => s.byEmail);
+  const personName = (email: string) => known[email]?.name || email.split('@')[0];
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -71,7 +73,7 @@ export function ShareDialog({ name, onClose }: { name: string; onClose: () => vo
           {team.members.map((m) => (
             <li key={m.email}>
               <Avatar email={m.email} size={28} />
-              <span className="share-who"><b>{personName(m.email)}{m.email === me && ' (you)'}</b><small>{m.email}</small></span>
+              <span className="share-who"><b>{personName(m.email)}{m.email === me && ' (you)'}</b><small>{m.email}{!m.name && ', has not signed in yet'}</small></span>
               {role === 'owner' && (
                 <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void run(() => removeMember(m.email))}>Remove</button>
               )}

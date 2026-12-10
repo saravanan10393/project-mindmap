@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { isValidId, LIMITS, summarize, validateDoc } from '../shared/model.ts';
 import {
-  checkIdClaims, checkMemberEmail, cookie, createSession, decodeJwtPayload, randomToken, readCookie, readSession, safeNext, sign, unsign,
+  checkIdClaims, checkMemberEmail, cleanPicture, cookie, createSession, decodeJwtPayload, randomToken, readCookie, readSession, safeNext, sign, unsign,
   SESSION_TTL_S, type User,
 } from './auth.ts';
 
@@ -9,7 +9,7 @@ type Bindings = Env & { GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string
 const app = new Hono<{ Bindings: Bindings; Variables: { user: User } }>().basePath('/api');
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
-const DEV_USER: User = { email: 'dev@localhost', name: 'Local developer' };
+const DEV_USER: User = { email: 'dev@localhost', name: 'Local developer', picture: null };
 const SESSION_COOKIE = '__Host-pm_session';
 const OAUTH_COOKIE = '__Host-pm_oauth';
 
@@ -88,6 +88,11 @@ app.get('/auth/callback', async (c) => {
     : ({ ok: false, reason: 'invalid' } as const);
   if (!checked.ok) return fail(checked.reason);
 
+  const u = checked.user;
+  await c.env.DB.prepare(
+    'INSERT INTO users (email, name, picture, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (email) DO UPDATE SET name = excluded.name, picture = excluded.picture, updated_at = excluded.updated_at',
+  ).bind(u.email, u.name, u.picture, Date.now()).run();
+
   c.header('Set-Cookie', cookie(OAUTH_COOKIE, '', 0));
   c.header('Set-Cookie', cookie(SESSION_COOKIE, await createSession(g.sessionSecret, checked.user, nowS()), SESSION_TTL_S), { append: true });
   return c.redirect(safeNext(pending.next));
@@ -135,9 +140,11 @@ app.get('/projects', async (c) => {
   const me = c.var.user;
   const { results } = await c.env.DB.prepare(
     `SELECT p.id, p.owner, p.name, p.summary, p.version, p.created_at, p.updated_at,
+            u.name AS owner_name, u.picture AS owner_picture,
             (SELECT COUNT(*) FROM project_members m WHERE m.project_id = p.id) AS members
-       FROM projects p WHERE ${CAN_ACCESS} ORDER BY p.updated_at DESC`,
-  ).bind(me.email).all<Omit<Row, 'doc'> & { members: number }>();
+       FROM projects p LEFT JOIN users u ON u.email = p.owner
+      WHERE ${CAN_ACCESS} ORDER BY p.updated_at DESC`,
+  ).bind(me.email).all<Omit<Row, 'doc'> & { members: number; owner_name: string | null; owner_picture: string | null }>();
   return c.json({
     projects: results.map((r) => ({
       id: r.id,
@@ -147,6 +154,7 @@ app.get('/projects', async (c) => {
       createdAt: r.created_at,
       updatedAt: r.updated_at,
       owner: r.owner,
+      ownerProfile: { email: r.owner, name: r.owner_name, picture: cleanPicture(r.owner_picture) },
       role: role(r, me),
       members: r.members,
     })),
@@ -248,10 +256,20 @@ app.delete('/projects/:id', async (c) => {
 
 // ---------------------------------------------------------------- team
 
+/** The team, with the name and photo of each person who has signed in at least once. */
 const listMembers = async (db: D1Database, id: string, owner: string) => {
-  const { results } = await db.prepare('SELECT email, added_at FROM project_members WHERE project_id = ? ORDER BY added_at')
-    .bind(id).all<{ email: string; added_at: number }>();
-  return { owner, members: results.map((m) => ({ email: m.email, addedAt: m.added_at })) };
+  const [members, ownerRow] = await Promise.all([
+    db.prepare(
+      `SELECT m.email, m.added_at, u.name, u.picture FROM project_members m
+         LEFT JOIN users u ON u.email = m.email WHERE m.project_id = ? ORDER BY m.added_at`,
+    ).bind(id).all<{ email: string; added_at: number; name: string | null; picture: string | null }>(),
+    db.prepare('SELECT name, picture FROM users WHERE email = ?').bind(owner).first<{ name: string; picture: string | null }>(),
+  ]);
+  return {
+    owner,
+    ownerProfile: { email: owner, name: ownerRow?.name ?? null, picture: cleanPicture(ownerRow?.picture) },
+    members: members.results.map((m) => ({ email: m.email, addedAt: m.added_at, name: m.name, picture: cleanPicture(m.picture) })),
+  };
 };
 
 app.get('/projects/:id/members', async (c) => {
@@ -286,7 +304,7 @@ app.delete('/projects/:id/members/:email', async (c) => {
   if (!row) return c.json({ error: 'Project not found' }, 404);
   if (row.owner !== me && email !== me) return c.json({ error: 'Only the owner can remove other people' }, 403);
   await c.env.DB.prepare('DELETE FROM project_members WHERE project_id = ? AND email = ?').bind(id, email).run();
-  return c.json(email === me ? { owner: row.owner, members: [] } : await listMembers(c.env.DB, id, row.owner));
+  return c.json(email === me ? { ok: true } : await listMembers(c.env.DB, id, row.owner));
 });
 
 app.notFound((c) => c.json({ error: 'Not found' }, 404));

@@ -47,6 +47,7 @@ People sign in with Google, and only accounts managed by one Google Workspace do
 
 - **Share** (top bar of a project) lists who has access. The owner adds teammates by email; they must be in the allowed domain and need not have signed in before.
 - Members can open and edit the project. Only the owner can delete it or change who is on it; a member can leave.
+- People appear with their Google name and photo once they have signed in at least once; until then, by initials.
 - Any item can be given an assignee from the team. Assignees show as initials in the map, outline and board, and Trends has a per-person breakdown of the work.
 - An open project checks every few seconds for saves by teammates and picks them up when you have nothing unsaved. If two people do change it at once, the second is asked which version to keep; edits are not merged.
 

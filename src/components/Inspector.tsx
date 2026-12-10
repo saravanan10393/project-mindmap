@@ -4,7 +4,7 @@ import { formatDate, formatEffort, localDate } from '../lib/dates.ts';
 import { addChildTo, edit, focusOn, removeNodeById, select } from '../lib/project.ts';
 import { personName } from '../lib/people.ts';
 import { STATUS_LABEL, useView } from '../lib/view.ts';
-import { Icon, Ring, StatusBar, StatusLegend } from './bits.tsx';
+import { Avatar, Icon, Ring, StatusBar, StatusLegend } from './bits.tsx';
 
 function EffortField({ id, value }: { id: string; value: number }) {
   const [text, setText] = useState(String(value));
@@ -84,11 +84,14 @@ export function Inspector() {
 
       <div className="field">
         <label htmlFor="f-assignee">Assignee</label>
+        <div className="assignee-pick">
+          {n.assignee && <Avatar email={n.assignee} size={28} />}
         <select id="f-assignee" value={n.assignee ?? ''} onChange={(e) => edit((d) => updateNode(d, id, { assignee: e.target.value || null }))}>
           <option value="">Unassigned</option>
           {people.map((p) => <option key={p} value={p}>{personName(p)}</option>)}
           {n.assignee && !people.includes(n.assignee) && <option value={n.assignee}>{personName(n.assignee)} (not on the team)</option>}
         </select>
+        </div>
         {people.length <= 1 && <p className="hint">Add teammates with Share to assign work to them.</p>}
       </div>
 

@@ -6,6 +6,16 @@
 export interface User {
   email: string;
   name: string;
+  /** Google profile photo URL, when the account has one. */
+  picture: string | null;
+}
+
+/** Bumped when the session's contents change, so older cookies sign in again and pick up the new fields. */
+const SESSION_VERSION = 2;
+
+/** Only Google-hosted photo URLs are kept; anything else is dropped rather than rendered. */
+export function cleanPicture(url: unknown): string | null {
+  return typeof url === 'string' && url.length < 600 && /^https:\/\/[a-z0-9-]+\.googleusercontent\.com\//.test(url) ? url : null;
 }
 
 export const SESSION_TTL_S = 7 * 24 * 60 * 60;
@@ -53,15 +63,16 @@ export async function unsign<T>(secret: string, token: string | undefined): Prom
 
 interface SessionData extends User {
   exp: number;
+  v: number;
 }
 
 export const createSession = (secret: string, user: User, nowS: number) =>
-  sign(secret, { email: user.email, name: user.name, exp: nowS + SESSION_TTL_S } satisfies SessionData);
+  sign(secret, { email: user.email, name: user.name, picture: user.picture, exp: nowS + SESSION_TTL_S, v: SESSION_VERSION } satisfies SessionData);
 
 export async function readSession(secret: string, token: string | undefined, nowS: number): Promise<User | null> {
   const s = await unsign<SessionData>(secret, token);
-  if (!s || typeof s.email !== 'string' || typeof s.exp !== 'number' || s.exp <= nowS) return null;
-  return { email: s.email, name: typeof s.name === 'string' ? s.name : s.email };
+  if (!s || s.v !== SESSION_VERSION || typeof s.email !== 'string' || typeof s.exp !== 'number' || s.exp <= nowS) return null;
+  return { email: s.email, name: typeof s.name === 'string' ? s.name : s.email, picture: cleanPicture(s.picture) };
 }
 
 export function readCookie(header: string | undefined, name: string): string | undefined {
@@ -101,7 +112,10 @@ export function checkIdClaims(
   // Checking the address alone would also admit a consumer account that merely uses such an address.
   if (claims.hd !== domain || !email.endsWith(`@${domain}`)) return { ok: false, reason: 'domain' };
   if (claims.email_verified !== true) return { ok: false, reason: 'unverified' };
-  return { ok: true, user: { email, name: typeof claims.name === 'string' && claims.name ? claims.name : email } };
+  return {
+    ok: true,
+    user: { email, name: typeof claims.name === 'string' && claims.name ? claims.name.slice(0, 120) : email, picture: cleanPicture(claims.picture) },
+  };
 }
 
 export function decodeJwtPayload(jwt: unknown): Record<string, unknown> | null {

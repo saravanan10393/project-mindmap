@@ -283,7 +283,7 @@ export async function removeMember(email: string) {
   const id = get().id;
   if (!id) return;
   const team = await api.removeMember(id, email);
-  if (get().id === id) set({ team });
+  if (team && get().id === id) set({ team });
 }
 
 export function closeProject() {

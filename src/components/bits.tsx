@@ -1,9 +1,9 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { percent, STATUSES, type Rollup, type Status } from '../../shared/model.ts';
 import { cancelTitle, commitTitle, addChildTo } from '../lib/project.ts';
 import { NEXT_LABEL, STATUS_LABEL } from '../lib/view.ts';
 import { formatEffort } from '../lib/dates.ts';
-import { initials, personHue } from '../lib/people.ts';
+import { initials, personHue, useProfile } from '../lib/people.ts';
 
 const PATHS: Record<string, ReactNode> = {
   plus: <path d="M8 3v10M3 8h10" />,
@@ -105,12 +105,24 @@ export function StatusLegend({ r }: { r: Rollup }) {
   );
 }
 
-/** A person, as initials on their own colour. */
+/**
+ * A person: their Google photo once they have signed in, otherwise initials
+ * on their own colour. Falls back to initials if the photo fails to load.
+ */
 export function Avatar({ email, size = 20 }: { email: string; size?: number }) {
+  const profile = useProfile(email);
+  const [broken, setBroken] = useState<string | null>(null);
+  const label = profile.name ? `${profile.name} (${email})` : email;
+  if (profile.picture && broken !== profile.picture) {
+    return (
+      <img className="avatar" src={profile.picture} alt={label} title={label} width={size} height={size}
+        referrerPolicy="no-referrer" draggable={false} onError={() => setBroken(profile.picture)} />
+    );
+  }
   return (
-    <span className="avatar" title={email} role="img" aria-label={`Assigned to ${email}`}
+    <span className="avatar" title={label} role="img" aria-label={label}
       style={{ width: size, height: size, fontSize: Math.round(size * 0.42), background: `var(--b${personHue(email)})` }}>
-      {initials(email)}
+      {initials(email, profile.name)}
     </span>
   );
 }

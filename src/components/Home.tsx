@@ -7,7 +7,7 @@ import { personName } from '../lib/people.ts';
 import { dropCache } from '../lib/project.ts';
 import { navigate, projectUrl } from '../lib/router.ts';
 import { confirmDialog, toast, toggleTheme, useUi } from '../lib/ui.ts';
-import { Icon, Ring, StatusBar } from './bits.tsx';
+import { Avatar, Icon, Ring, StatusBar } from './bits.tsx';
 
 export function Home() {
   const [projects, setProjects] = useState<ProjectListItem[] | null>(null);
@@ -80,6 +80,7 @@ export function Home() {
       <header className="home-top">
         <span className="wordmark">Mindmap</span>
         <span className="home-account">
+          {user && <Avatar email={user.email} size={26} />}
           {user && <span className="muted" title={user.email}>{user.name}</span>}
           {user && <button type="button" className="btn btn-quiet" onClick={() => void signOut()}>Sign out</button>}
           <button type="button" className="btn btn-quiet btn-icon" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'}>
@@ -133,7 +134,7 @@ export function Home() {
                       <StatusBar r={s} height={6} />
                       <span className="project-meta">
                         Edited {timeAgo(p.updatedAt)}
-                        {p.role === 'member' ? `, shared by ${personName(p.owner)}` : p.members > 0 ? `, shared with ${p.members} ${p.members === 1 ? 'person' : 'people'}` : ''}
+                        {p.role === 'member' ? `, shared by ${p.ownerProfile.name || personName(p.owner)}` : p.members > 0 ? `, shared with ${p.members} ${p.members === 1 ? 'person' : 'people'}` : ''}
                       </span>
                     </span>
                   </a>

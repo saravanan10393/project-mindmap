@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { ProjectDoc, ProjectSummary } from '../../shared/model.ts';
+import { remember, type Profile } from './people.ts';
 
 localStorage.removeItem('pm:key'); // left over from the access-key sign-in this replaced
 
@@ -17,6 +18,7 @@ export class ApiError extends Error {
 export interface User {
   email: string;
   name: string;
+  picture: string | null;
 }
 
 interface AuthState {
@@ -53,6 +55,7 @@ export async function loadSession() {
   useAuth.setState({ status: 'checking', message: '' });
   try {
     const r = await request<{ user: User; domain: string }>('GET', '/session');
+    remember([r.user]);
     useAuth.setState({ status: 'in', user: r.user, domain: r.domain });
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) return; // request() already recorded it
@@ -85,6 +88,7 @@ export interface ProjectListItem {
   createdAt: number;
   updatedAt: number;
   owner: string;
+  ownerProfile: Profile;
   role: Role;
   /** How many people it is shared with, not counting the owner. */
   members: number;
@@ -100,11 +104,21 @@ export interface Stored {
 
 export interface Team {
   owner: string;
-  members: { email: string; addedAt: number }[];
+  ownerProfile: Profile;
+  members: (Profile & { addedAt: number })[];
 }
 
+const learn = (team: Team) => {
+  remember([team.ownerProfile, ...team.members]);
+  return team;
+};
+
 export const api = {
-  list: () => request<{ projects: ProjectListItem[] }>('GET', '/projects').then((r) => r.projects),
+  list: () =>
+    request<{ projects: ProjectListItem[] }>('GET', '/projects').then((r) => {
+      remember(r.projects.map((p) => p.ownerProfile));
+      return r.projects;
+    }),
   get: (id: string) => request<Stored>('GET', `/projects/${id}`),
   /** The stored project, or `unchanged` when the server still holds `version`. */
   getIfNewer: (id: string, version: number) =>
@@ -112,7 +126,10 @@ export const api = {
   save: (id: string, doc: ProjectDoc, baseVersion: number) =>
     request<{ version: number; updatedAt: number }>('PUT', `/projects/${id}`, { doc, baseVersion }),
   remove: (id: string) => request<{ ok: true }>('DELETE', `/projects/${id}`),
-  team: (id: string) => request<Team>('GET', `/projects/${id}/members`),
-  addMember: (id: string, email: string) => request<Team>('POST', `/projects/${id}/members`, { email }),
-  removeMember: (id: string, email: string) => request<Team>('DELETE', `/projects/${id}/members/${encodeURIComponent(email)}`),
+  team: (id: string) => request<Team>('GET', `/projects/${id}/members`).then(learn),
+  addMember: (id: string, email: string) => request<Team>('POST', `/projects/${id}/members`, { email }).then(learn),
+  /** Returns the remaining team, or null when you removed yourself and can no longer see it. */
+  removeMember: (id: string, email: string) =>
+    request<Team | { ok: true }>('DELETE', `/projects/${id}/members/${encodeURIComponent(email)}`)
+      .then((r) => ('members' in r ? learn(r) : null)),
 };

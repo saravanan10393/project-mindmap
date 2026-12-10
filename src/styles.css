@@ -129,12 +129,17 @@ textarea { resize: vertical; line-height: 1.45; }
 .caret-space { width: 18px; flex: none; }
 
 /* People ------------------------------------------------------------------ */
-.avatar { display: inline-grid; place-items: center; flex: none; border-radius: 50%; color: #fff; font-weight: 600; letter-spacing: 0.01em; line-height: 1; }
+.avatar { display: inline-grid; place-items: center; flex: none; border-radius: 50%; color: #fff; font-weight: 600; letter-spacing: 0.01em; line-height: 1; object-fit: cover; background: var(--line); }
+.face-stack { display: inline-flex; align-items: center; margin-right: 2px; }
+.face-stack .avatar { box-shadow: 0 0 0 2px var(--bg); }
+.face-stack .avatar + .avatar { margin-left: -6px; }
+.face-stack .count { margin-left: 4px; }
+.assignee-pick { display: flex; align-items: center; gap: 8px; }
 :root[data-theme='dark'] .avatar { color: #10172b; }
 select { border: 1px solid var(--line); border-radius: 8px; background: var(--raised); padding: 6px 10px; width: 100%; height: 34px; }
 .share-button .count { margin-left: 2px; }
 .share-add { display: flex; gap: 8px; margin-top: 16px; }
-.share-add input { height: 36px; }
+.share-add input { height: 36px; flex: 1; min-width: 0; }
 .share-add .btn { height: 36px; }
 .share-list { margin-top: 14px; border-top: 1px solid var(--line-2); max-height: 44vh; overflow-y: auto; }
 .share-list li { display: flex; align-items: center; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--line-2); }
