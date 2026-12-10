@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { isValidId, LIMITS, summarize, validateDoc } from '../shared/model.ts';
 import {
-  checkIdClaims, cookie, createSession, decodeJwtPayload, randomToken, readCookie, readSession, safeNext, sign, unsign,
+  checkIdClaims, checkMemberEmail, cookie, createSession, decodeJwtPayload, randomToken, readCookie, readSession, safeNext, sign, unsign,
   SESSION_TTL_S, type User,
 } from './auth.ts';
 
@@ -117,6 +117,7 @@ app.get('/session', (c) => c.json({ user: c.var.user, domain: c.env.ALLOWED_DOMA
 
 interface Row {
   id: string;
+  owner: string;
   name: string;
   doc: string;
   summary: string;
@@ -125,10 +126,18 @@ interface Row {
   updated_at: number;
 }
 
+const MAX_MEMBERS = 50;
+/** True for the owner and for anyone the project is shared with. `?1` is the signed-in email. */
+const CAN_ACCESS = '(p.owner = ?1 OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.email = ?1))';
+const role = (row: Pick<Row, 'owner'>, user: User) => (row.owner === user.email ? 'owner' : 'member');
+
 app.get('/projects', async (c) => {
+  const me = c.var.user;
   const { results } = await c.env.DB.prepare(
-    'SELECT id, name, summary, version, created_at, updated_at FROM projects WHERE owner = ? ORDER BY updated_at DESC',
-  ).bind(c.var.user.email).all<Omit<Row, 'doc'>>();
+    `SELECT p.id, p.owner, p.name, p.summary, p.version, p.created_at, p.updated_at,
+            (SELECT COUNT(*) FROM project_members m WHERE m.project_id = p.id) AS members
+       FROM projects p WHERE ${CAN_ACCESS} ORDER BY p.updated_at DESC`,
+  ).bind(me.email).all<Omit<Row, 'doc'> & { members: number }>();
   return c.json({
     projects: results.map((r) => ({
       id: r.id,
@@ -137,28 +146,47 @@ app.get('/projects', async (c) => {
       version: r.version,
       createdAt: r.created_at,
       updatedAt: r.updated_at,
+      owner: r.owner,
+      role: role(r, me),
+      members: r.members,
     })),
   });
 });
 
-const current = (r: Pick<Row, 'doc' | 'version' | 'updated_at'>) => ({
-  doc: JSON.parse(r.doc),
+type DocRow = Pick<Row, 'doc' | 'version' | 'updated_at' | 'owner'>;
+/** Stored documents pass back through validation so older ones gain any fields added since. */
+function storedDoc(json: string): unknown {
+  const raw: unknown = JSON.parse(json);
+  const checked = validateDoc(raw);
+  return checked.ok ? checked.doc : raw;
+}
+
+const current = (r: DocRow, user: User) => ({
+  doc: storedDoc(r.doc),
   version: r.version,
   updatedAt: r.updated_at,
+  owner: r.owner,
+  role: role(r, user),
 });
+
+const findProject = (db: D1Database, id: string, user: User) =>
+  db.prepare(`SELECT p.doc, p.version, p.updated_at, p.owner FROM projects p WHERE p.id = ?2 AND ${CAN_ACCESS}`)
+    .bind(user.email, id).first<DocRow>();
 
 app.get('/projects/:id', async (c) => {
   const id = c.req.param('id');
   if (!isValidId(id)) return c.json({ error: 'Project not found' }, 404);
-  const row = await c.env.DB.prepare('SELECT doc, version, updated_at FROM projects WHERE id = ? AND owner = ?')
-    .bind(id, c.var.user.email).first<Row>();
-  return row ? c.json(current(row)) : c.json({ error: 'Project not found' }, 404);
+  const row = await findProject(c.env.DB, id, c.var.user);
+  if (!row) return c.json({ error: 'Project not found' }, 404);
+  // Lets an open project check cheaply whether a teammate has saved since.
+  if (c.req.query('ifNewerThan') === String(row.version)) return c.json({ unchanged: true, version: row.version });
+  return c.json(current(row, c.var.user));
 });
 
 /**
  * Saves a whole project. `baseVersion` is the version the client last saw
  * (0 to create). The write only lands if that is still the stored version,
- * so two devices can never silently overwrite each other.
+ * so two people or devices can never silently overwrite each other.
  */
 app.put('/projects/:id', async (c) => {
   const id = c.req.param('id');
@@ -183,30 +211,82 @@ app.put('/projects/:id', async (c) => {
   const summary = JSON.stringify(summarize(doc));
   const now = Date.now();
   const base = baseVersion as number;
-  const owner = c.var.user.email;
+  const me = c.var.user;
 
   const result =
     base === 0
       ? await c.env.DB.prepare(
           'INSERT INTO projects (id, owner, name, doc, summary, version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?) ON CONFLICT (id) DO NOTHING',
-        ).bind(id, owner, name, json, summary, now, now).run()
+        ).bind(id, me.email, name, json, summary, now, now).run()
       : await c.env.DB.prepare(
-          'UPDATE projects SET name = ?, doc = ?, summary = ?, version = version + 1, updated_at = ? WHERE id = ? AND owner = ? AND version = ?',
-        ).bind(name, json, summary, now, id, owner, base).run();
+          `UPDATE projects AS p SET name = ?2, doc = ?3, summary = ?4, version = version + 1, updated_at = ?5
+            WHERE p.id = ?6 AND p.version = ?7 AND ${CAN_ACCESS}`,
+        ).bind(me.email, name, json, summary, now, id, base).run();
 
   if (result.meta.changes === 1) return c.json({ version: base + 1, updatedAt: now });
 
-  const row = await c.env.DB.prepare('SELECT doc, version, updated_at FROM projects WHERE id = ? AND owner = ?')
-    .bind(id, owner).first<Row>();
-  if (!row) return c.json({ error: 'This project was deleted' }, 404);
-  return c.json({ error: 'A newer version of this project exists', ...current(row) }, 409);
+  const row = await findProject(c.env.DB, id, me);
+  if (row) return c.json({ error: 'A newer version of this project exists', ...current(row, me) }, 409);
+  const exists = await c.env.DB.prepare('SELECT 1 FROM projects WHERE id = ?').bind(id).first();
+  return exists
+    ? c.json({ error: 'You no longer have access to this project' }, 403)
+    : c.json({ error: 'This project was deleted' }, 404);
 });
 
 app.delete('/projects/:id', async (c) => {
   const id = c.req.param('id');
   if (!isValidId(id)) return c.json({ error: 'Project not found' }, 404);
-  await c.env.DB.prepare('DELETE FROM projects WHERE id = ? AND owner = ?').bind(id, c.var.user.email).run();
+  const row = await findProject(c.env.DB, id, c.var.user);
+  if (!row) return c.json({ ok: true });
+  if (row.owner !== c.var.user.email) return c.json({ error: 'Only the owner can delete this project' }, 403);
+  await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM project_members WHERE project_id = ?').bind(id),
+    c.env.DB.prepare('DELETE FROM projects WHERE id = ? AND owner = ?').bind(id, c.var.user.email),
+  ]);
   return c.json({ ok: true });
+});
+
+// ---------------------------------------------------------------- team
+
+const listMembers = async (db: D1Database, id: string, owner: string) => {
+  const { results } = await db.prepare('SELECT email, added_at FROM project_members WHERE project_id = ? ORDER BY added_at')
+    .bind(id).all<{ email: string; added_at: number }>();
+  return { owner, members: results.map((m) => ({ email: m.email, addedAt: m.added_at })) };
+};
+
+app.get('/projects/:id/members', async (c) => {
+  const id = c.req.param('id');
+  const row = isValidId(id) ? await findProject(c.env.DB, id, c.var.user) : null;
+  if (!row) return c.json({ error: 'Project not found' }, 404);
+  return c.json(await listMembers(c.env.DB, id, row.owner));
+});
+
+app.post('/projects/:id/members', async (c) => {
+  const id = c.req.param('id');
+  const row = isValidId(id) ? await findProject(c.env.DB, id, c.var.user) : null;
+  if (!row) return c.json({ error: 'Project not found' }, 404);
+  if (row.owner !== c.var.user.email) return c.json({ error: 'Only the owner can add people' }, 403);
+  const body = (await c.req.json().catch(() => ({}))) as { email?: unknown };
+  const checked = checkMemberEmail(body.email, c.env.ALLOWED_DOMAIN);
+  if (!checked.ok) return c.json({ error: checked.error }, 400);
+  if (checked.email === row.owner) return c.json({ error: 'You already own this project' }, 400);
+  const count = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM project_members WHERE project_id = ?').bind(id).first<{ n: number }>();
+  if ((count?.n ?? 0) >= MAX_MEMBERS) return c.json({ error: `A project can be shared with at most ${MAX_MEMBERS} people` }, 400);
+  await c.env.DB.prepare('INSERT INTO project_members (project_id, email, added_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
+    .bind(id, checked.email, Date.now()).run();
+  return c.json(await listMembers(c.env.DB, id, row.owner));
+});
+
+/** The owner can remove anyone; a member can remove only themselves (leave). */
+app.delete('/projects/:id/members/:email', async (c) => {
+  const id = c.req.param('id');
+  const email = c.req.param('email').toLowerCase();
+  const me = c.var.user.email;
+  const row = isValidId(id) ? await findProject(c.env.DB, id, c.var.user) : null;
+  if (!row) return c.json({ error: 'Project not found' }, 404);
+  if (row.owner !== me && email !== me) return c.json({ error: 'Only the owner can remove other people' }, 403);
+  await c.env.DB.prepare('DELETE FROM project_members WHERE project_id = ? AND email = ?').bind(id, email).run();
+  return c.json(email === me ? { owner: row.owner, members: [] } : await listMembers(c.env.DB, id, row.owner));
 });
 
 app.notFound((c) => c.json({ error: 'Not found' }, 404));

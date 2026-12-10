@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { percent, setProgress, setStatus, setSubtreeDone, STATUSES, updateNode, type NodePatch } from '../../shared/model.ts';
 import { formatDate, formatEffort, localDate } from '../lib/dates.ts';
 import { addChildTo, edit, focusOn, removeNodeById, select } from '../lib/project.ts';
+import { personName } from '../lib/people.ts';
 import { STATUS_LABEL, useView } from '../lib/view.ts';
 import { Icon, Ring, StatusBar, StatusLegend } from './bits.tsx';
 
@@ -20,7 +21,7 @@ function EffortField({ id, value }: { id: string; value: number }) {
 }
 
 export function Inspector() {
-  const { doc, rollups, selectedId, focusId, today } = useView();
+  const { doc, rollups, selectedId, focusId, today, people } = useView();
   const n = selectedId ? doc.nodes[selectedId] : undefined;
   const r = selectedId ? rollups.get(selectedId) : undefined;
   if (!n || !r) return null;
@@ -80,6 +81,16 @@ export function Inspector() {
           </div>
         </div>
       )}
+
+      <div className="field">
+        <label htmlFor="f-assignee">Assignee</label>
+        <select id="f-assignee" value={n.assignee ?? ''} onChange={(e) => edit((d) => updateNode(d, id, { assignee: e.target.value || null }))}>
+          <option value="">Unassigned</option>
+          {people.map((p) => <option key={p} value={p}>{personName(p)}</option>)}
+          {n.assignee && !people.includes(n.assignee) && <option value={n.assignee}>{personName(n.assignee)} (not on the team)</option>}
+        </select>
+        {people.length <= 1 && <p className="hint">Add teammates with Share to assign work to them.</p>}
+      </div>
 
       <div className="field field-dates">
         <div>

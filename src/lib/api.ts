@@ -75,6 +75,8 @@ export async function signOut() {
   useAuth.setState({ status: 'out', user: null });
 }
 
+export type Role = 'owner' | 'member';
+
 export interface ProjectListItem {
   id: string;
   name: string;
@@ -82,18 +84,35 @@ export interface ProjectListItem {
   version: number;
   createdAt: number;
   updatedAt: number;
+  owner: string;
+  role: Role;
+  /** How many people it is shared with, not counting the owner. */
+  members: number;
 }
 
 export interface Stored {
   doc: ProjectDoc;
   version: number;
   updatedAt: number;
+  owner: string;
+  role: Role;
+}
+
+export interface Team {
+  owner: string;
+  members: { email: string; addedAt: number }[];
 }
 
 export const api = {
   list: () => request<{ projects: ProjectListItem[] }>('GET', '/projects').then((r) => r.projects),
   get: (id: string) => request<Stored>('GET', `/projects/${id}`),
+  /** The stored project, or `unchanged` when the server still holds `version`. */
+  getIfNewer: (id: string, version: number) =>
+    request<Stored | { unchanged: true }>('GET', `/projects/${id}?ifNewerThan=${version}`),
   save: (id: string, doc: ProjectDoc, baseVersion: number) =>
     request<{ version: number; updatedAt: number }>('PUT', `/projects/${id}`, { doc, baseVersion }),
   remove: (id: string) => request<{ ok: true }>('DELETE', `/projects/${id}`),
+  team: (id: string) => request<Team>('GET', `/projects/${id}/members`),
+  addMember: (id: string, email: string) => request<Team>('POST', `/projects/${id}/members`, { email }),
+  removeMember: (id: string, email: string) => request<Team>('DELETE', `/projects/${id}/members/${encodeURIComponent(email)}`),
 };

@@ -41,7 +41,14 @@ Local development runs the real Worker and a local D1 database through the Cloud
 
 ## Sign-in
 
-People sign in with Google, and only accounts managed by one Google Workspace domain are let in (`ALLOWED_DOMAIN` in `wrangler.jsonc`, currently `kissflow.com`). Each person sees only the projects they created.
+People sign in with Google, and only accounts managed by one Google Workspace domain are let in (`ALLOWED_DOMAIN` in `wrangler.jsonc`, currently `kissflow.com`). Each person sees the projects they created and the ones shared with them.
+
+## Teams and assignees
+
+- **Share** (top bar of a project) lists who has access. The owner adds teammates by email; they must be in the allowed domain and need not have signed in before.
+- Members can open and edit the project. Only the owner can delete it or change who is on it; a member can leave.
+- Any item can be given an assignee from the team. Assignees show as initials in the map, outline and board, and Trends has a per-person breakdown of the work.
+- An open project checks every few seconds for saves by teammates and picks them up when you have nothing unsaved. If two people do change it at once, the second is asked which version to keep; edits are not merged.
 
 The Worker runs the standard OAuth code flow itself: `/api/auth/login` sends the browser to Google, `/api/auth/callback` exchanges the code, checks the account's domain, and sets a signed, HTTP-only session cookie that lasts seven days. Nothing from Google is loaded into the page.
 

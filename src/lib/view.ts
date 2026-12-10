@@ -13,6 +13,8 @@ export interface ViewCtx {
   editing: { id: string; isNew: boolean; from?: string | null } | null;
   /** Index of the top-level branch a node belongs to, or -1 for the project root. */
   branchOf: (id: string) => number;
+  /** Emails of everyone on the project, owner first. */
+  people: string[];
   /** Views register how arrow keys move the selection. */
   nav: { current: ((key: string) => void) | null };
 }

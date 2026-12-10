@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isInSubtree, moveNode, percent, type ProjectDoc, type Rollup } from '../../shared/model.ts';
-import { displayTitle, Icon, Mark, TitleInput } from '../components/bits.tsx';
+import { Avatar, displayTitle, Icon, Mark, TitleInput } from '../components/bits.tsx';
 import { measureText, resetMeasurements } from '../lib/measure.ts';
 import { addChildTo, edit, focusOn, select, startRename } from '../lib/project.ts';
 import { toggleCollapsed, cycleStatus, useView } from '../lib/view.ts';
@@ -30,7 +30,7 @@ function layout(doc: ProjectDoc, rollups: Map<string, Rollup>, focusId: string, 
     const n = doc.nodes[id]!;
     const r = rollups.get(id)!;
     const text = measureText(displayTitle(n.title), root ? ROOT_FONT : FONT);
-    const extras = (r.leaf ? 0 : 40) + (r.overdue > 0 ? 20 : 0) + (!r.leaf && r.counts.blocked > 0 ? 20 : 0);
+    const extras = (n.assignee ? 26 : 0) + (r.leaf ? 0 : 40) + (r.overdue > 0 ? 20 : 0) + (!r.leaf && r.counts.blocked > 0 ? 20 : 0);
     const w = Math.ceil(text) + (root ? 104 : 50) + extras;
     const min = id === editingId ? 200 : root ? 160 : 80;
     return Math.max(min, Math.min(root ? 460 : 320, w));
@@ -294,6 +294,7 @@ export function MapView() {
               {isEditing
                 ? <TitleInput id={p.id} initial={n.title} className="map-title" />
                 : <span className="map-title" title={n.title}>{displayTitle(n.title)}</span>}
+              {n.assignee && <Avatar email={n.assignee} size={18} />}
               {!r.leaf && <span className="map-pct">{percent(r)}%</span>}
               {!r.leaf && r.counts.blocked > 0 && (
                 <span className="flag flag-blocked" title={`${r.counts.blocked} blocked`}><Icon name="minus" size={10} /></span>

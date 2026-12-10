@@ -1,6 +1,7 @@
 import { useMemo, useRef } from 'react';
-import { percent, subtreeIds } from '../../shared/model.ts';
-import { displayTitle, Mark, StatusBar } from '../components/bits.tsx';
+import { isLeaf, percent, STATUSES, subtreeIds, type Status } from '../../shared/model.ts';
+import { personName } from '../lib/people.ts';
+import { Avatar, displayTitle, Mark, StatusBar } from '../components/bits.tsx';
 import { addDays, daysBetween, formatDate, formatEffort, relativeDay } from '../lib/dates.ts';
 import { focusOn, select } from '../lib/project.ts';
 import { computeTrend, type Trend } from '../lib/trends.ts';
@@ -80,6 +81,25 @@ export function TrendsView() {
     };
   }, [doc, rollups, focusId, today]);
 
+  // The same effort-weighted sums as the rollups, grouped by assignee instead of by branch.
+  const byPerson = useMemo(() => {
+    const groups = new Map<string, { effort: number; done: number; leaves: number; counts: Record<Status, number>; effortBy: Record<Status, number> }>();
+    for (const id of subtreeIds(doc, focusId)) {
+      const n = doc.nodes[id]!;
+      if (!isLeaf(n)) continue;
+      const key = n.assignee ?? '';
+      const g = groups.get(key) ?? { effort: 0, done: 0, leaves: 0, counts: { todo: 0, doing: 0, blocked: 0, done: 0 }, effortBy: { todo: 0, doing: 0, blocked: 0, done: 0 } };
+      g.effort += n.effort;
+      g.done += (n.effort * n.progress) / 100;
+      g.leaves += 1;
+      g.counts[n.status] += 1;
+      g.effortBy[n.status] += n.effort;
+      groups.set(key, g);
+    }
+    return [...groups].sort(([a], [b]) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b)));
+  }, [doc, focusId]);
+  const anyAssigned = byPerson.some(([who]) => who !== '');
+
   const lastDue = r.spanEnd;
   const slip = trend.forecast && lastDue ? daysBetween(lastDue, trend.forecast) : null;
   const perWeek = trend.velocity * 7;
@@ -120,6 +140,29 @@ export function TrendsView() {
                     <span className="num">{percent(c)}%</span>
                     <span className="muted num">{c.counts.done}/{c.leaves}</span>
                   </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {anyAssigned && (
+        <section className="trends-people">
+          <h2>Who has the work</h2>
+          <ul className="breakdown">
+            {byPerson.map(([who, g]) => {
+              const complete = g.counts.done === g.leaves;
+              const pct = percent({ complete, progress: g.effort > 0 ? g.done / g.effort : 0 });
+              const open = STATUSES.filter((s) => s !== 'done').reduce((sum, s) => sum + g.counts[s], 0);
+              return (
+                <li key={who || 'unassigned'}>
+                  <div className="breakdown-row">
+                    <span className="breakdown-name">{who ? <><Avatar email={who} size={20} />{personName(who)}</> : <span className="muted">Unassigned</span>}</span>
+                    <StatusBar r={g} height={10} />
+                    <span className="num">{pct}%</span>
+                    <span className="muted num" title={`${open} open of ${g.leaves} tasks`}>{g.counts.done}/{g.leaves}</span>
+                  </div>
                 </li>
               );
             })}

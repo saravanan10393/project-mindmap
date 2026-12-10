@@ -31,6 +31,8 @@ export interface TaskNode {
   due: string | null;
   collapsed: boolean;
   createdAt: number;
+  /** Email of the team member responsible, or null. */
+  assignee: string | null;
 }
 
 export interface ProjectDoc {
@@ -67,6 +69,9 @@ export function isValidDate(s: unknown): s is string {
 const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 export const isValidId = (s: unknown): s is string => typeof s === 'string' && ID_RE.test(s);
 
+const EMAIL_RE = /^[a-z0-9._%+-]+@[a-z0-9.-]+$/;
+export const isValidEmail = (s: unknown): s is string => typeof s === 'string' && s.length <= 254 && EMAIL_RE.test(s);
+
 export function cleanTitle(s: string): string {
   return s.replace(/[\u0000-\u001f\u007f]+/g, ' ').slice(0, LIMITS.title);
 }
@@ -91,6 +96,7 @@ function makeNode(id: string, parentId: string | null, title: string, now: numbe
     due: null,
     collapsed: false,
     createdAt: now,
+    assignee: null,
   };
 }
 
@@ -172,6 +178,7 @@ export interface NodePatch {
   start?: string | null;
   due?: string | null;
   collapsed?: boolean;
+  assignee?: string | null;
 }
 
 export function updateNode(doc: ProjectDoc, id: string, patch: NodePatch): ProjectDoc {
@@ -182,6 +189,9 @@ export function updateNode(doc: ProjectDoc, id: string, patch: NodePatch): Proje
   if (patch.notes !== undefined) next.notes = patch.notes.slice(0, LIMITS.notes);
   if (patch.effort !== undefined) next.effort = cleanEffort(patch.effort);
   if (patch.collapsed !== undefined) next.collapsed = patch.collapsed;
+  if (patch.assignee !== undefined && (patch.assignee === null || isValidEmail(patch.assignee.toLowerCase()))) {
+    next.assignee = patch.assignee?.toLowerCase() ?? null;
+  }
   if (patch.start !== undefined && (patch.start === null || isValidDate(patch.start))) {
     next.start = patch.start;
     if (next.start && next.due && next.due < next.start) next.due = next.start;
@@ -410,6 +420,8 @@ export function validateDoc(x: unknown): Validation {
     if (n.due !== null && !isValidDate(n.due)) return fail(`${where}: bad due date`);
     if (n.start && n.due && (n.due as string) < (n.start as string)) return fail(`${where}: due is before start`);
     if (typeof n.collapsed !== 'boolean') return fail(`${where}: bad collapsed flag`);
+    // Absent in documents saved before assignees existed; treated as unassigned.
+    if (n.assignee !== undefined && n.assignee !== null && !isValidEmail(n.assignee)) return fail(`${where}: bad assignee`);
     if (typeof n.createdAt !== 'number' || !Number.isFinite(n.createdAt)) return fail(`${where}: bad created time`);
     if (n.completedAt !== null && (typeof n.completedAt !== 'number' || !Number.isFinite(n.completedAt)))
       return fail(`${where}: bad completed time`);
@@ -437,7 +449,7 @@ export function validateDoc(x: unknown): Validation {
     clean[id] = {
       id, parentId: n.parentId, children: [...n.children], title: n.title, notes: n.notes, status: n.status,
       progress: n.progress, completedAt: n.completedAt, effort: n.effort, start: n.start, due: n.due,
-      collapsed: n.collapsed, createdAt: n.createdAt,
+      collapsed: n.collapsed, createdAt: n.createdAt, assignee: n.assignee ?? null,
     };
   }
   return { ok: true, doc: { schema: 1, id: raw.id, rootId: raw.rootId, nodes: clean } };

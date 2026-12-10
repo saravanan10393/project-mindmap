@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { percent } from '../../shared/model.ts';
-import { displayTitle, Icon, Mark, TitleInput } from '../components/bits.tsx';
+import { Avatar, displayTitle, Icon, Mark, TitleInput } from '../components/bits.tsx';
 import { formatDate, formatEffort } from '../lib/dates.ts';
 import { addChildTo, select, startRename } from '../lib/project.ts';
 import { rowsUnder } from '../lib/tree.ts';
@@ -62,6 +62,7 @@ export function OutlineView() {
                   ? <TitleInput id={id} initial={n.title} />
                   : <span className={`outline-title ${depth === 0 ? 'is-focus' : ''}`}>{displayTitle(n.title)}</span>}
                 {n.collapsed && id !== focusId && r.descendants > 0 && <span className="count">{r.descendants}</span>}
+                {n.assignee && <Avatar email={n.assignee} size={18} />}
               </span>
               <span className="outline-status">
                 {r.leaf ? <span className={`chip s-${r.status}`}>{STATUS_LABEL[r.status]}</span>

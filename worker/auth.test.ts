@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkIdClaims, createSession, readCookie, readSession, safeNext, sign, unsign, SESSION_TTL_S } from './auth.ts';
+import { checkIdClaims, checkMemberEmail, createSession, readCookie, readSession, safeNext, sign, unsign, SESSION_TTL_S } from './auth.ts';
 
 const NOW = 1_800_000_000;
 const expectOpts = { clientId: 'client-1', nonce: 'n-1', domain: 'kissflow.com', nowS: NOW };
@@ -55,5 +55,14 @@ describe('helpers', () => {
   it('only allows same-site destinations after login', () => {
     expect(safeNext('/p/abc?view=board')).toBe('/p/abc?view=board');
     for (const bad of ['//evil.com', '/\\evil.com', 'https://evil.com', '', null, undefined]) expect(safeNext(bad)).toBe('/');
+  });
+});
+
+describe('teammate addresses', () => {
+  it('normalises and keeps to the allowed domain', () => {
+    expect(checkMemberEmail('  Ravi.K@Kissflow.com ', 'kissflow.com')).toEqual({ ok: true, email: 'ravi.k@kissflow.com' });
+    for (const bad of ['ravi', 'ravi@gmail.com', 'ravi@kissflow.com.evil.io', 'a b@kissflow.com', '', null, 42]) {
+      expect(checkMemberEmail(bad, 'kissflow.com').ok).toBe(false);
+    }
   });
 });

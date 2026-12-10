@@ -3,6 +3,7 @@ import { percent, STATUSES, type Rollup, type Status } from '../../shared/model.
 import { cancelTitle, commitTitle, addChildTo } from '../lib/project.ts';
 import { NEXT_LABEL, STATUS_LABEL } from '../lib/view.ts';
 import { formatEffort } from '../lib/dates.ts';
+import { initials, personHue } from '../lib/people.ts';
 
 const PATHS: Record<string, ReactNode> = {
   plus: <path d="M8 3v10M3 8h10" />,
@@ -100,6 +101,16 @@ export function StatusLegend({ r }: { r: Rollup }) {
       {STATUSES.map((s) => r.counts[s] > 0 && (
         <span key={s} className="legend-item"><i className={`dot s-${s}`} />{r.counts[s]} {STATUS_LABEL[s].toLowerCase()}</span>
       ))}
+    </span>
+  );
+}
+
+/** A person, as initials on their own colour. */
+export function Avatar({ email, size = 20 }: { email: string; size?: number }) {
+  return (
+    <span className="avatar" title={email} role="img" aria-label={`Assigned to ${email}`}
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.42), background: `var(--b${personHue(email)})` }}>
+      {initials(email)}
     </span>
   );
 }

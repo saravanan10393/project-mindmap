@@ -115,3 +115,13 @@ export function decodeJwtPayload(jwt: unknown): Record<string, unknown> | null {
     return null;
   }
 }
+
+export type EmailCheck = { ok: true; email: string } | { ok: false; error: string };
+
+/** A teammate's address: well-formed and inside the allowed domain. */
+export function checkMemberEmail(input: unknown, domain: string): EmailCheck {
+  const email = typeof input === 'string' ? input.trim().toLowerCase() : '';
+  if (email.length > 254 || !/^[a-z0-9._%+-]+@[a-z0-9.-]+$/.test(email)) return { ok: false, error: 'Enter a full email address' };
+  if (!email.endsWith(`@${domain.toLowerCase()}`)) return { ok: false, error: `Only ${domain} addresses can be added` };
+  return { ok: true, email };
+}

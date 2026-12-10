@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { isLeaf, setStatus, STATUSES, type Status } from '../../shared/model.ts';
-import { displayTitle, Icon, TitleInput } from '../components/bits.tsx';
+import { Avatar, displayTitle, Icon, TitleInput } from '../components/bits.tsx';
+import { personName } from '../lib/people.ts';
 import { formatDate, formatEffort } from '../lib/dates.ts';
 import { addChildTo, edit, select, startRename } from '../lib/project.ts';
 import { rowsUnder, trail } from '../lib/tree.ts';
@@ -51,6 +52,7 @@ export function BoardView() {
                       ? <TitleInput id={id} initial={n.title} />
                       : <h3>{displayTitle(n.title)}</h3>}
                     {path && <p className="card-path">{path}</p>}
+                    {n.assignee && <p className="card-who"><Avatar email={n.assignee} size={18} />{personName(n.assignee)}</p>}
                     {(status === 'doing' || status === 'blocked') && n.progress > 0 && (
                       <span className="meter"><span className={`meter-fill s-${status}`} style={{ width: `${n.progress}%` }} /></span>
                     )}

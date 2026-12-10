@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import {
   addChild, moveNode, newId, removeNode, subtreeIds, updateNode, validateDoc, type ProjectDoc,
 } from '../../shared/model.ts';
-import { api, ApiError, type Stored } from './api.ts';
+import { api, ApiError, useAuth, type Role, type Stored, type Team } from './api.ts';
 import { navigate, projectUrl, useRoute } from './router.ts';
 import { toast } from './ui.ts';
 
@@ -23,6 +23,7 @@ interface Cached {
   doc: ProjectDoc;
   baseVersion: number;
   dirty: boolean;
+  owner?: string;
 }
 const cacheKey = (id: string) => `pm:doc:${id}`;
 
@@ -31,7 +32,9 @@ function readCache(id: string): Cached | null {
     const raw = JSON.parse(localStorage.getItem(cacheKey(id)) ?? 'null') as Cached | null;
     if (!raw || !Number.isInteger(raw.baseVersion)) return null;
     const checked = validateDoc(raw.doc);
-    return checked.ok && checked.doc.id === id ? { doc: checked.doc, baseVersion: raw.baseVersion, dirty: !!raw.dirty } : null;
+    return checked.ok && checked.doc.id === id
+      ? { doc: checked.doc, baseVersion: raw.baseVersion, dirty: !!raw.dirty, owner: typeof raw.owner === 'string' ? raw.owner : undefined }
+      : null;
   } catch {
     return null;
   }
@@ -61,6 +64,7 @@ class Sync {
   private cacheTimer: ReturnType<typeof setTimeout> | undefined;
   private retryMs = 2000;
   private id: string;
+  owner = '';
   doc: ProjectDoc;
   baseVersion: number;
   listener: (() => void) | null;
@@ -83,7 +87,7 @@ class Sync {
   private persist = () => {
     clearTimeout(this.cacheTimer);
     this.cacheTimer = undefined;
-    const ok = writeCache(this.id, { doc: this.doc, baseVersion: this.baseVersion, dirty: this.dirty });
+    const ok = writeCache(this.id, { doc: this.doc, baseVersion: this.baseVersion, dirty: this.dirty, owner: this.owner });
     if (!ok && this.dirty && this.state === 'offline') {
       this.set('offline', 'This browser is out of storage, so unsaved edits will be lost if you close the tab.');
     }
@@ -138,11 +142,14 @@ class Sync {
       const err = e instanceof ApiError ? e : new ApiError(0, 'Cannot reach the server');
       const theirs = err.status === 409 ? validateDoc(err.body.doc) : null;
       if (theirs?.ok && typeof err.body.version === 'number') {
-        this.conflict = { doc: theirs.doc, version: err.body.version, updatedAt: Number(err.body.updatedAt) || 0 };
+        this.conflict = {
+          doc: theirs.doc, version: err.body.version, updatedAt: Number(err.body.updatedAt) || 0,
+          owner: this.owner, role: this.owner === useAuth.getState().user?.email ? 'owner' : 'member',
+        };
         this.set('conflict');
       } else if (err.status === 404) {
         this.set('deleted');
-      } else if (err.status === 400 || err.status === 413) {
+      } else if (err.status === 400 || err.status === 403 || err.status === 413) {
         this.set('error', err.message);
       } else {
         this.set('offline');
@@ -215,11 +222,17 @@ interface ProjectState {
   editing: { id: string; isNew: boolean; from?: string | null } | null;
   sync: SyncState;
   syncMessage: string;
+  /** Email of the project's owner, and what the signed-in person is on it. */
+  owner: string;
+  role: Role;
+  /** Everyone with access. Null until loaded. */
+  team: Team | null;
 }
 
 const blank: ProjectState = {
   id: null, status: 'idle', error: '', doc: null, past: [], future: [],
   selectedId: null, editing: null, sync: 'saved', syncMessage: '',
+  owner: '', role: 'member', team: null,
 };
 
 export const useProject = create<ProjectState>(() => blank);
@@ -232,13 +245,45 @@ let lastAt = 0;
 /** Bumped on every open and close so a slow load can tell it has been superseded. */
 let openSeq = 0;
 
-function start(id: string, doc: ProjectDoc, baseVersion: number, dirty: boolean) {
+function start(id: string, doc: ProjectDoc, baseVersion: number, dirty: boolean, owner: string | undefined) {
   const s = new Sync(id, doc, baseVersion, dirty, () => {
     if (sync === s) set({ sync: s.state, syncMessage: s.message });
   });
+  // A project created in this browser and not yet saved belongs to whoever is signed in.
+  const me = useAuth.getState().user?.email ?? '';
+  s.owner = owner ?? (baseVersion === 0 ? me : '');
   sync = s;
-  set({ status: 'ready', doc, past: [], future: [], selectedId: null, editing: null, sync: s.state, syncMessage: '' });
+  set({
+    status: 'ready', doc, past: [], future: [], selectedId: null, editing: null, sync: s.state, syncMessage: '',
+    owner: s.owner, role: s.owner === me ? 'owner' : 'member', team: null,
+  });
+  void loadTeam();
   return s;
+}
+
+export async function loadTeam() {
+  const id = get().id;
+  if (!id) return;
+  try {
+    const team = await api.team(id);
+    if (get().id === id) set({ team });
+  } catch {
+    /* the share dialog offers a retry */
+  }
+}
+
+export async function addMember(email: string) {
+  const id = get().id;
+  if (!id) return;
+  const team = await api.addMember(id, email);
+  if (get().id === id) set({ team });
+}
+
+export async function removeMember(email: string) {
+  const id = get().id;
+  if (!id) return;
+  const team = await api.removeMember(id, email);
+  if (get().id === id) set({ team });
 }
 
 export function closeProject() {
@@ -257,20 +302,20 @@ export async function openProject(id: string) {
   try {
     const server = await api.get(id);
     if (seq !== openSeq) return;
-    if (cached?.dirty && cached.baseVersion === server.version) start(id, cached.doc, server.version, true).kick();
-    else if (cached?.dirty) start(id, cached.doc, cached.baseVersion, true).startConflict(server);
-    else start(id, server.doc, server.version, false);
+    if (cached?.dirty && cached.baseVersion === server.version) start(id, cached.doc, server.version, true, server.owner).kick();
+    else if (cached?.dirty) start(id, cached.doc, cached.baseVersion, true, server.owner).startConflict(server);
+    else start(id, server.doc, server.version, false, server.owner);
   } catch (e) {
     if (seq !== openSeq) return;
     const err = e instanceof ApiError ? e : new ApiError(0, 'Cannot reach the server');
     if (err.status === 404) {
-      if (cached?.dirty && cached.baseVersion === 0) start(id, cached.doc, 0, true).kick();
+      if (cached?.dirty && cached.baseVersion === 0) start(id, cached.doc, 0, true, undefined).kick();
       else {
         dropCache(id);
         set({ status: 'missing' });
       }
     } else if (cached && (err.status === 0 || err.status >= 500)) {
-      const s = start(id, cached.doc, cached.baseVersion, cached.dirty);
+      const s = start(id, cached.doc, cached.baseVersion, cached.dirty, cached.owner);
       s.markOffline();
       s.kick();
     } else {
@@ -279,31 +324,42 @@ export async function openProject(id: string) {
   }
 }
 
-/** Back online with nothing to send: make sure what is on screen is still current. */
-async function recheck() {
+/**
+ * With nothing waiting to be sent, pick up whatever teammates (or another
+ * device) have saved since. Runs on a timer, on return to the tab, and on reconnect.
+ */
+async function refresh() {
   const s = sync;
   const id = get().id;
-  if (!s || !id || s.dirty || s.state !== 'offline') return;
+  if (!s || !id || s.dirty || (s.state !== 'saved' && s.state !== 'offline') || s.baseVersion === 0) return;
   try {
-    const server = await api.get(id);
+    const server = await api.getIfNewer(id, s.baseVersion);
     if (sync !== s || s.dirty) return;
+    if ('unchanged' in server) {
+      if (s.state === 'offline') s.adopt(s.doc, s.baseVersion);
+      return;
+    }
     s.adopt(server.doc, server.version);
-    if (server.doc !== get().doc) set({ doc: server.doc, past: [], future: [], editing: null });
+    // Undo history describes a document that no longer exists; replaying it would erase their work.
+    set({ doc: server.doc, past: [], future: [] });
     fixSelection();
-  } catch {
-    /* still offline; the next 'online' event tries again */
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404 && sync === s) set({ status: 'missing' });
   }
 }
+setInterval(() => {
+  if (document.visibilityState === 'visible') void refresh();
+}, 12_000);
 
 function reconnect() {
   sync?.kick();
-  void recheck();
+  void refresh();
 }
 window.addEventListener('online', reconnect);
 window.addEventListener('pagehide', () => sync?.flushCache());
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') sync?.flushCache();
-  else if (sync?.state === 'offline') reconnect();
+  else reconnect();
 });
 
 export function resolveConflict(choice: 'mine' | 'theirs') {

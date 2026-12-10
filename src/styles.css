@@ -128,6 +128,26 @@ textarea { resize: vertical; line-height: 1.45; }
 .caret:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
 .caret-space { width: 18px; flex: none; }
 
+/* People ------------------------------------------------------------------ */
+.avatar { display: inline-grid; place-items: center; flex: none; border-radius: 50%; color: #fff; font-weight: 600; letter-spacing: 0.01em; line-height: 1; }
+:root[data-theme='dark'] .avatar { color: #10172b; }
+select { border: 1px solid var(--line); border-radius: 8px; background: var(--raised); padding: 6px 10px; width: 100%; height: 34px; }
+.share-button .count { margin-left: 2px; }
+.share-add { display: flex; gap: 8px; margin-top: 16px; }
+.share-add input { height: 36px; }
+.share-add .btn { height: 36px; }
+.share-list { margin-top: 14px; border-top: 1px solid var(--line-2); max-height: 44vh; overflow-y: auto; }
+.share-list li { display: flex; align-items: center; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--line-2); }
+.share-who { flex: 1; min-width: 0; display: grid; }
+.share-who b { font-weight: 500; color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
+.share-who small { color: var(--ink-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.modal .hint, .modal .late { margin-top: 10px; }
+.card-who { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-2); }
+.breakdown-row { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(80px, 1.4fr) 40px 44px; align-items: center; gap: 12px; padding: 10px 6px; border-bottom: 1px solid var(--line-2); }
+.breakdown-row .breakdown-name { display: flex; align-items: center; gap: 8px; }
+.trends-people { grid-column: 1; }
+.trends .attention { grid-column: 2; grid-row: 2 / span 2; }
+
 /* Home -------------------------------------------------------------------- */
 .home { max-width: 860px; margin: 0 auto; padding: 20px 24px 96px; }
 .home-top { display: flex; justify-content: space-between; align-items: center; }
@@ -369,6 +389,7 @@ textarea { resize: vertical; line-height: 1.45; }
   .outline-head > :nth-child(2), .outline-row > :nth-child(2), .outline-head > :nth-child(4), .outline-row > :nth-child(4) { display: none; }
   .outline-progress .meter { display: none; }
   .trends { grid-template-columns: minmax(0, 1fr); padding: 18px 16px 56px; }
+  .trends .attention { grid-column: 1; grid-row: auto; }
   .home-start { padding: 40px 0; }
   .home-new { flex-direction: column; }
   .project { gap: 14px; }

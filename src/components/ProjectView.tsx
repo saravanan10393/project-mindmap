@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ShareDialog } from './ShareDialog.tsx';
 import { pathTo, percent } from '../../shared/model.ts';
 import { formatDate, localDate } from '../lib/dates.ts';
 import {
@@ -53,7 +54,8 @@ function SyncStatus() {
 }
 
 export function ProjectView({ route }: { route: Extract<Route, { name: 'project' }> }) {
-  const { status, error, doc, selectedId, editing, sync, past, future } = useProject();
+  const { status, error, doc, selectedId, editing, sync, past, future, owner, team } = useProject();
+  const [sharing, setSharing] = useState(false);
   const theme = useUi((s) => s.theme);
   const today = useToday();
   const nav = useRef<((key: string) => void) | null>(null);
@@ -67,8 +69,9 @@ export function ProjectView({ route }: { route: Extract<Route, { name: 'project'
   const ctx = useMemo<ViewCtx | null>(() => {
     if (!doc) return null;
     const d = derive(doc, today);
-    return { doc, rollups: d.rollups, today, focusId, selectedId, editing, branchOf: (id) => d.branch.get(id) ?? -1, nav };
-  }, [doc, today, focusId, selectedId, editing]);
+    const people = team ? [team.owner, ...team.members.map((m) => m.email)] : owner ? [owner] : [];
+    return { doc, rollups: d.rollups, today, focusId, selectedId, editing, branchOf: (id) => d.branch.get(id) ?? -1, people, nav };
+  }, [doc, today, focusId, selectedId, editing, team, owner]);
 
   const name = doc ? displayTitle(doc.nodes[doc.rootId]!.title) : '';
   useEffect(() => {
@@ -113,7 +116,7 @@ export function ProjectView({ route }: { route: Extract<Route, { name: 'project'
     return (
       <main className="blank">
         <h1>{status === 'missing' ? 'This project does not exist' : 'This project could not be opened'}</h1>
-        <p>{status === 'missing' ? 'It may have been deleted, or the link is incomplete.' : error}</p>
+        <p>{status === 'missing' ? 'It may have been deleted, you may no longer have access, or the link is incomplete.' : error}</p>
         <p>
           {status === 'error' && <button type="button" className="btn" onClick={() => void openProject(route.id)}>Try again</button>}
           <a className="btn" href="/" onClick={goHome}>All projects</a>
@@ -151,6 +154,9 @@ export function ProjectView({ route }: { route: Extract<Route, { name: 'project'
           <SyncStatus />
           <button type="button" className="btn btn-quiet btn-icon" onClick={undo} disabled={!past.length} aria-label="Undo" title="Undo (⌘Z)"><Icon name="undo" /></button>
           <button type="button" className="btn btn-quiet btn-icon" onClick={redo} disabled={!future.length} aria-label="Redo" title="Redo (⇧⌘Z)"><Icon name="redo" /></button>
+          <button type="button" className="btn btn-quiet share-button" onClick={() => setSharing(true)} title="See who has access, or add people">
+            Share{team && team.members.length > 0 && <span className="count">{team.members.length + 1}</span>}
+          </button>
           <button type="button" className="btn btn-quiet" onClick={exportJson} title="Download this project as a file">Export</button>
           <button type="button" className="btn btn-quiet btn-icon" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'}>
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
@@ -186,9 +192,10 @@ export function ProjectView({ route }: { route: Extract<Route, { name: 'project'
         </div>
       </div>
 
+      {sharing && <ShareDialog name={name} onClose={() => setSharing(false)} />}
       {sync === 'conflict' && (
         <Modal title="This project changed somewhere else">
-          <p>A newer version was saved from another tab or device while you had unsaved edits here. Choose which one to keep. The other is discarded.</p>
+          <p>A teammate, or you on another device, saved a newer version while you had unsaved edits here. Choose which one to keep. The other is discarded.</p>
           <div className="modal-actions">
             <button type="button" className="btn" onClick={() => resolveConflict('theirs')}>Use the newer version</button>
             <button type="button" className="btn btn-primary" onClick={() => resolveConflict('mine')}>Keep my edits</button>

@@ -201,4 +201,19 @@ describe('validation', () => {
     expect(bad((d) => { d.schema = 2; })).toBe(false);
     expect(validateDoc(null).ok).toBe(false);
   });
+
+  it('reads documents saved before assignees existed and checks new ones', () => {
+    const old = JSON.parse(JSON.stringify(tree()));
+    for (const n of Object.values<any>(old.nodes)) delete n.assignee;
+    const v = validateDoc(old);
+    expect(v.ok && v.doc.nodes.a1!.assignee).toBe(null);
+    let d = updateNode(tree(), 'a1', { assignee: 'Ravi@Kissflow.com' });
+    expect(d.nodes.a1!.assignee).toBe('ravi@kissflow.com');
+    expect(updateNode(d, 'a1', { assignee: 'not an email' })).toBe(d);
+    d = updateNode(d, 'a1', { assignee: null });
+    expect(d.nodes.a1!.assignee).toBe(null);
+    const bad = JSON.parse(JSON.stringify(d));
+    bad.nodes.a1.assignee = 'x';
+    expect(validateDoc(bad).ok).toBe(false);
+  });
 });

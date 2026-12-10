@@ -3,6 +3,7 @@ import { createDoc, newId, percent, validateDoc, type ProjectDoc } from '../../s
 import { sampleDoc } from '../../shared/sample.ts';
 import { api, signOut, useAuth, type ProjectListItem } from '../lib/api.ts';
 import { formatDate, localDate, timeAgo } from '../lib/dates.ts';
+import { personName } from '../lib/people.ts';
 import { dropCache } from '../lib/project.ts';
 import { navigate, projectUrl } from '../lib/router.ts';
 import { confirmDialog, toast, toggleTheme, useUi } from '../lib/ui.ts';
@@ -130,12 +131,17 @@ export function Home() {
                         {s.due && !s.complete && `, last due date ${formatDate(s.due, today)}`}
                       </span>
                       <StatusBar r={s} height={6} />
-                      <span className="project-meta">Edited {timeAgo(p.updatedAt)}</span>
+                      <span className="project-meta">
+                        Edited {timeAgo(p.updatedAt)}
+                        {p.role === 'member' ? `, shared by ${personName(p.owner)}` : p.members > 0 ? `, shared with ${p.members} ${p.members === 1 ? 'person' : 'people'}` : ''}
+                      </span>
                     </span>
                   </a>
-                  <button type="button" className="btn btn-quiet btn-icon project-delete" onClick={() => void remove(p)} aria-label={`Delete ${p.name}`}>
-                    <Icon name="trash" />
-                  </button>
+                  {p.role === 'owner' && (
+                    <button type="button" className="btn btn-quiet btn-icon project-delete" onClick={() => void remove(p)} aria-label={`Delete ${p.name}`}>
+                      <Icon name="trash" />
+                    </button>
+                  )}
                 </li>
               );
             })}
