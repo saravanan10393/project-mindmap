@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LIMITS, percent, setProgress, setStatus, setSubtreeDone, STATUSES, updateNode, type NodePatch } from '../../shared/model.ts';
 import { formatDate, formatEffort, localDate } from '../lib/dates.ts';
 import { addChildTo, edit, focusOn, removeNodeById, select } from '../lib/project.ts';
@@ -8,32 +8,79 @@ import { Avatar, Icon, Ring, StatusBar, StatusLegend, Tag } from './bits.tsx';
 
 function TagField({ id, tags, known }: { id: string; tags: string[]; known: string[] }) {
   const [text, setText] = useState('');
-  useEffect(() => setText(''), [id]);
+  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { setText(''); setOpen(false); }, [id]);
   const full = tags.length >= LIMITS.tagsPerItem;
+  const has = (list: string[], t: string) => list.some((x) => x.toLowerCase() === t.toLowerCase());
   const add = (raw: string) => {
     const typed = raw.split(',').map((t) => t.trim()).filter(Boolean)
       // Reuse the project's existing spelling, so "Urgent" and "urgent" stay one tag.
       .map((t) => known.find((k) => k.toLowerCase() === t.toLowerCase()) ?? t);
     if (typed.length) edit((d) => updateNode(d, id, { tags: [...tags, ...typed] }));
     setText('');
+    setAt(0);
   };
-  const unused = known.filter((k) => !tags.some((t) => t.toLowerCase() === k.toLowerCase()));
+  // The project's tags this item does not have yet, narrowed by what is typed.
+  const typed = text.trim();
+  const needle = typed.toLowerCase();
+  const starts = (k: string) => (k.toLowerCase().startsWith(needle) ? 0 : 1);
+  const matches = known.filter((k) => !has(tags, k) && k.toLowerCase().includes(needle))
+    .sort((x, y) => starts(x) - starts(y)); // tags beginning with what was typed come first
+  const canCreate = typed !== '' && !has(known, typed) && !has(tags, typed);
+  const choices = [...matches.map((t) => ({ tag: t, isNew: false })), ...(canCreate ? [{ tag: typed, isNew: true }] : [])];
+  const cur = Math.min(at, Math.max(0, choices.length - 1));
   return (
-    <div className="tag-field">
-      {tags.map((t) => <Tag key={t} tag={t} onRemove={() => edit((d) => updateNode(d, id, { tags: tags.filter((x) => x !== t) }))} />)}
-      {!full && (
-        <input id="f-tags" list="known-tags" value={text} maxLength={LIMITS.tagLength} autoComplete="off"
-          placeholder={tags.length ? 'Add another' : 'Add a tag'}
-          onChange={(e) => (e.target.value.includes(',') ? add(e.target.value) : setText(e.target.value))}
-          onBlur={() => text.trim() && add(text)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') { e.preventDefault(); add(text); }
-            else if (e.key === 'Backspace' && text === '' && tags.length) {
-              edit((d) => updateNode(d, id, { tags: tags.slice(0, -1) }));
-            }
-          }} />
+    <div className="tag-box" ref={box}
+      onBlur={(e) => { if (!box.current?.contains(e.relatedTarget as Node)) { setOpen(false); setText(''); } }}>
+      <div className="tag-field" onClick={() => document.getElementById('f-tags')?.focus()}>
+        {tags.map((t) => <Tag key={t} tag={t} onRemove={() => edit((d) => updateNode(d, id, { tags: tags.filter((x) => x !== t) }))} />)}
+        {!full && (
+          <input id="f-tags" value={text} maxLength={LIMITS.tagLength} autoComplete="off" spellCheck={false}
+            role="combobox" aria-expanded={open && choices.length > 0} aria-controls="tag-choices" aria-autocomplete="list"
+            aria-activedescendant={open && choices.length ? `tag-choice-${cur}` : undefined}
+            placeholder={tags.length ? 'Add another' : 'Add a tag'}
+            onFocus={() => setOpen(true)}
+            onClick={() => setOpen(true)}
+            onChange={(e) => {
+              setOpen(true); setAt(0);
+              if (e.target.value.includes(',')) add(e.target.value); else setText(e.target.value);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault(); e.stopPropagation();
+                if (!open) return setOpen(true);
+                if (choices.length) setAt((cur + (e.key === 'ArrowDown' ? 1 : choices.length - 1)) % choices.length);
+              } else if (e.key === 'Enter') {
+                e.preventDefault();
+                // Enter takes the highlighted choice once you have typed or moved; otherwise it does nothing.
+                if (open && choices.length && (typed || at > 0)) add(choices[cur]!.tag); else if (typed) add(typed);
+              } else if (e.key === 'Escape' && open && (choices.length > 0 || text)) {
+                e.preventDefault(); e.stopPropagation();
+                setOpen(false); setText('');
+              } else if (e.key === 'Backspace' && text === '' && tags.length) {
+                edit((d) => updateNode(d, id, { tags: tags.slice(0, -1) }));
+              }
+            }} />
+        )}
+      </div>
+      {open && !full && choices.length > 0 && (
+        <ul className="tag-choices" id="tag-choices" role="listbox" aria-label="Tags in this project">
+          {choices.map((c, i) => (
+            <li key={c.tag + (c.isNew ? ':new' : '')} id={`tag-choice-${i}`} role="option" aria-selected={i === cur}
+              className={i === cur ? 'is-current' : ''}
+              // Keep focus in the input so several tags can be picked in a row.
+              onPointerDown={(e) => e.preventDefault()}
+              onPointerMove={() => setAt(i)}
+              onClick={() => add(c.tag)}>
+              {c.isNew ? <>Create <Tag tag={c.tag} /></> : <Tag tag={c.tag} />}
+            </li>
+          ))}
+        </ul>
       )}
-      <datalist id="known-tags">{unused.map((k) => <option key={k} value={k} />)}</datalist>
+      {open && !full && choices.length === 0 && known.length === 0 && <p className="hint">Type a tag and press Enter.</p>}
+      {full && <p className="hint">An item can have up to {LIMITS.tagsPerItem} tags.</p>}
     </div>
   );
 }
