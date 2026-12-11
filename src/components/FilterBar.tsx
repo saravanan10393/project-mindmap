@@ -119,20 +119,23 @@ export function FilterBar({ filter, counts, people, tags, me, shown, offFilter }
         <p className="facet-note">Assigning a branch covers everything inside it without an assignee of its own.</p>
       </Facet>
 
-      {tagChoices.length > 0 && (
+      {(
         <Facet name="Tags" open={open === 'tags'} onOpen={opener('tags')} onClear={() => patch({ tags: [] })}
           summary={filter.tags.length > 1 ? `${filter.tags.length}, ${filter.tagMode === 'all' ? 'all' : 'any'}` : summaryOf(filter.tags)}>
+          {tagChoices.length === 0 && (
+            <p className="facet-none">No tags in this project yet. Select an item and add tags in its details panel; they will appear here to filter by.</p>
+          )}
           {tagChoices.map((t) => (
             <Option key={t} checked={tagOn(t)} count={counts.tags.get(t.toLowerCase()) ?? 0}
               onChange={() => patch({ tags: tagOn(t) ? filter.tags.filter((x) => x.toLowerCase() !== t.toLowerCase()) : [...filter.tags, t] })}>
               <Tag tag={t} />
             </Option>
           ))}
-          <fieldset className="facet-mode">
+          {tagChoices.length > 1 && <fieldset className="facet-mode">
             <legend>When several are chosen, show items with</legend>
             <label><input type="radio" name="tagmode" checked={filter.tagMode === 'any'} onChange={() => patch({ tagMode: 'any' })} /> any of them</label>
             <label><input type="radio" name="tagmode" checked={filter.tagMode === 'all'} onChange={() => patch({ tagMode: 'all' })} /> all of them</label>
-          </fieldset>
+          </fieldset>}
         </Facet>
       )}
 

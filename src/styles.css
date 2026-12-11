@@ -167,6 +167,7 @@ textarea { resize: vertical; line-height: 1.45; }
 .facet-option .num { color: var(--ink-3); font-size: 12px; }
 .facet-option.is-empty { color: var(--ink-3); }
 .facet-option.is-empty .num { opacity: 0.6; }
+.facet-none { padding: 8px; font-size: 13px; color: var(--ink-2); line-height: 1.45; }
 .facet-note { padding: 8px 8px 4px; margin-top: 4px; border-top: 1px solid var(--line-2); font-size: 12px; color: var(--ink-3); }
 .facet-mode { padding: 8px 8px 4px; margin-top: 4px; border-top: 1px solid var(--line-2); font-size: 12px; color: var(--ink-2); display: grid; gap: 5px; }
 .facet-mode legend { padding: 0; color: var(--ink-3); float: left; width: 100%; margin-bottom: 5px; }
